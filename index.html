@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>מה רואים מכאן</title>
+<meta name="description" content="מעלים תמונה פנורמית עם מיקום וכיוון, והאתר מעגן אותה במרחב ומסמן עליה הרים, יישובים, מבנים גבוהים וכבישים ראשיים לפי מפת OpenStreetMap ונתוני גובה.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="lib/leaflet.css">
+<style>
+:root{color-scheme:dark;--bg:#0d1820;--panel:#15242e;--line:#26394560;--ink:#e9eff3;--mute:#9db0bc;--acc:#ffb357;
+--peak:#ffb357;--place:#7cc8ff;--bldg:#d3b0ff;--road:#ff7b5c;--ph:clamp(260px,56vh,560px)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+header{padding:22px 18px 10px;max-width:1240px;margin:auto}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0 0 6px;font-weight:700}
+header p{margin:0;color:var(--mute);max-width:70ch}
+main{max-width:1240px;margin:auto;padding:0 18px 40px}
+button,.btn{font:inherit;font-size:15px;background:#223744;color:var(--ink);border:1px solid #35505f;border-radius:10px;padding:9px 14px;min-height:44px;cursor:pointer}
+button:hover{background:#2a4352}button.pri{background:var(--acc);color:#1a1205;border-color:var(--acc);font-weight:500}
+button:focus-visible,input:focus-visible,label.btn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+input[type=number]{font:inherit;font-size:16px;width:6.5em;background:#0f1c24;color:var(--ink);border:1px solid #35505f;border-radius:8px;padding:6px 8px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+#drop{height:var(--ph);border-radius:16px;border:2px dashed #3a5666;display:grid;place-items:center;text-align:center;padding:20px;
+background:linear-gradient(#0f2230,#173244 60%,#1c3a2d 60.2%,#13261d);position:relative;overflow:hidden}
+#drop.over{border-color:var(--acc)}
+#drop svg{position:absolute;inset:auto 0 38% 0;width:100%;height:42%;opacity:.9}
+#drop .in{position:relative;display:grid;gap:12px;justify-items:center}
+#drop b{font-size:22px}
+#drop small{color:var(--mute)}
+#pv{position:relative;height:calc(var(--ph) + 2px);overflow-x:auto;overflow-y:hidden;border-radius:14px;background:#08121a;display:none}
+#track{position:relative;height:var(--ph);cursor:crosshair}
+#pimg{height:100%;width:auto;display:block;user-select:none;-webkit-user-drag:none}
+#sky,#ov{position:absolute;inset:0}
+#sky{pointer-events:none}
+.lb{position:absolute;white-space:nowrap;font-size:13px;line-height:20px;padding:0 6px;border-radius:6px;background:#0b1620d9;border-inline-start:3px solid var(--c);cursor:pointer;color:var(--ink)}
+.lb small{color:var(--mute);margin-inline-start:4px;font-size:11px}
+.lb.hid{opacity:.5;border-style:dashed}.lb.sel{background:var(--c);color:#111}.lb.sel small{color:#222}
+.ln{position:absolute;width:0;border-left:1px solid var(--c);pointer-events:none;opacity:.85}
+.dt{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--c);pointer-events:none;box-shadow:0 0 0 2px #0008}
+.tk{position:absolute;top:0;height:8px;border-left:1px solid #fff9;pointer-events:none}
+.tl{position:absolute;top:6px;font-size:11px;color:#fffd;transform:translateX(-50%);pointer-events:none;text-shadow:0 0 3px #000}
+.tl.big{font-weight:700;font-size:13px;color:var(--acc)}
+.anc{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid #fff;border-radius:50%;pointer-events:none;box-shadow:0 0 0 2px #000a}
+.peak{--c:var(--peak)}.place{--c:var(--place)}.bldg{--c:var(--bldg)}.road{--c:var(--road)}
+#menu{position:absolute;z-index:5;background:#15242ef5;border:1px solid #3a5666;border-radius:12px;padding:8px;display:none;width:min(290px,80vw);direction:rtl;box-shadow:0 8px 30px #000a}
+#menu p{margin:2px 4px 6px;font-size:13px;color:var(--mute)}
+#menu button{display:flex;justify-content:space-between;gap:8px;width:100%;margin:3px 0;min-height:38px;padding:6px 10px;text-align:start}
+#menu button span:last-child{color:var(--mute);font-size:12px}
+#bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+#st{color:var(--mute);font-size:14px;flex:1 1 220px}
+#st.err{color:#ff8f7a}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:16px;margin-top:6px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;padding:14px 16px}
+.card h2{font-size:17px;margin:0 0 10px;font-weight:500}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:10px;align-items:center;margin:8px 0}
+.row label{color:var(--mute);font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+.chips label{display:flex;align-items:center;gap:6px;font-size:14px;background:#0f1c24;border-radius:20px;padding:6px 12px;border:1px solid #2c4452;cursor:pointer}
+.chips i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.chips input{accent-color:var(--acc);width:16px;height:16px}
+#map{height:360px;border-radius:12px;background:#0f1c24}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+#info{margin-top:12px;display:none}
+#info b{font-size:17px}
+#info a{color:var(--place)}
+.meta{font-size:13px;color:var(--mute);line-height:1.7}
+.leaflet-container{font-family:inherit}
+.me{width:16px;height:16px;border-radius:50%;background:var(--acc);border:3px solid #fff;box-shadow:0 0 0 2px #000a}
+footer{max-width:1240px;margin:auto;padding:0 18px 30px;color:var(--mute);font-size:13px}
+footer a{color:var(--mute)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header>
+<h1>מה רואים מכאן</h1>
+<p>מעלים תמונה פנורמית עם מיקום וכיוון, והאתר מעגן אותה במרחב ומסמן עליה הרים, יישובים, מבנים גבוהים וכבישים ראשיים.</p>
+</header>
+<main>
+<div id="drop">
+ <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 200 L0 150 L80 120 L150 135 L240 70 L300 105 L360 90 L430 40 L500 95 L560 80 L640 120 L720 60 L790 100 L860 85 L930 115 L1000 100 L1000 200Z" fill="#2c4a5c"/><path d="M0 200 L0 170 L120 150 L200 165 L330 130 L420 160 L520 140 L610 160 L700 135 L820 158 L1000 140 L1000 200Z" fill="#23402f"/><g fill="#ffb357"><circle cx="430" cy="40" r="5"/><circle cx="720" cy="60" r="5"/></g><g stroke="#ffb357" stroke-width="1.5"><line x1="430" y1="40" x2="430" y2="8"/><line x1="720" y1="60" x2="720" y2="8"/></g></svg>
+ <div class="in">
+  <b>גררו לכאן תמונה פנורמית</b>
+  <label class="btn pri" for="file">בחירת תמונה</label>
+  <input id="file" type="file" accept="image/*" hidden>
+  <small>אפשר גם לבחור נקודה על המפה ולקבל הדמיה של הנוף ממנה</small>
+ </div>
+</div>
+<div id="pv" dir="ltr"><div id="track"><img id="pimg" alt="התמונה הפנורמית"><svg id="sky"></svg><div id="ov"></div></div><div id="menu"></div></div>
+<div id="bar"><span id="st">מחכה לתמונה או לנקודה על המפה.</span>
+ <button id="clr" hidden>ניקוי נקודות כיול</button>
+ <button id="save" hidden>שמירת התמונה עם הסימונים</button>
+ <button id="newimg" hidden>תמונה אחרת</button>
+</div>
+<div class="grid">
+ <section class="card">
+  <h2>עיגון</h2>
+  <div class="row"><label for="hd">כיוון מרכז התמונה</label><input id="hd" type="range" min="0" max="360" step="0.1" value="0"><input id="hdn" type="number" step="0.5" aria-label="כיוון במעלות"></div>
+  <div class="row"><label for="fv">זווית רוחב</label><input id="fv" type="range" min="5" max="360" step="0.5" value="360"><input id="fvn" type="number" step="1" aria-label="זווית רוחב במעלות"></div>
+  <div class="row"><label for="hz">קו האופק</label><input id="hz" type="range" min="0" max="100" step="0.1" value="50"><input id="hzn" type="number" step="0.5" aria-label="קו אופק באחוזים מגובה התמונה"></div>
+  <div class="row"><label for="agl">גובה מעל הקרקע</label><input id="agl" type="number" min="0" step="1" value="2"><span class="meta">מטר</span></div>
+  <div class="chips">
+   <label class="peak"><input type="checkbox" data-c="peak" checked><i></i>הרים</label>
+   <label class="place"><input type="checkbox" data-c="place" checked><i></i>יישובים</label>
+   <label class="bldg"><input type="checkbox" data-c="bldg" checked><i></i>מבנים</label>
+   <label class="road"><input type="checkbox" data-c="road" checked><i></i>כבישים</label>
+   <label><input type="checkbox" id="showhid">גם מוסתרים</label>
+   <label><input type="checkbox" id="showsky" checked>קו רכס מחושב</label>
+  </div>
+  <p class="hint">לכיול: לוחצים על התמונה בנקודה שמזהים (פסגה, מגדל) ובוחרים אותה מהרשימה. נקודה אחת מתקנת את הכיוון, שתיים מתקנות גם את זווית הרוחב.</p>
+  <div id="info"></div>
+ </section>
+ <section class="card">
+  <h2>מיקום</h2>
+  <div id="map"></div>
+  <p class="hint" id="loc">לוחצים על המפה כדי לבחור נקודה, או גוררים את הסמן.</p>
+ </section>
+</div>
+</main>
+<footer>נתוני מפה: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>. נתוני גובה: Mapzen Terrain Tiles (AWS Open Data).</footer>
+<script src="lib/leaflet.js"></script>
+<script src="lib/exifr.js"></script>
+<script>
+{
+const D2R=Math.PI/180,R2D=180/Math.PI,RE=6371000,REFR=0.13;
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const CAT={peak:'הר',place:'יישוב',bldg:'מבנה',road:'כביש'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const S={W:0,H:0,lat:null,lon:null,heading:0,hfov:360,hz:.5,agl:2,ground:0,eye:0,feats:[],sky:null,anchors:[],
+ cats:{peak:1,place:1,bldg:1,road:1},showHid:false,showSky:true,hasImg:false,synthetic:false,sel:null,loadedFor:null,meta:null};
+
+function status(t,err){const s=$('st');s.textContent=t;s.className=err?'err':''}
+
+/* ---------- geometry ---------- */
+const ky=1/110574;let kx=1/111320;
+function proj(lat,lon){const dx=(lon-S.lon)/kx,dy=(lat-S.lat)/ky;return{d:Math.hypot(dx,dy),az:(Math.atan2(dx,dy)*R2D+360)%360}}
+function angle(h,d){return Math.atan2(h-S.eye-d*d*(1-REFR)/(2*RE),d)*R2D}
+const ppd=()=>S.W/S.hfov;
+function xOf(az){const left=S.heading-S.hfov/2;const x=(((az-left)%360)+360)%360*ppd();return x<=S.W+.5?x:null}
+const yOf=a=>S.hz*S.H-a*ppd();
+const azOf=x=>((S.heading-S.hfov/2+x/ppd())%360+360)%360;
+
+/* ---------- elevation tiles (Terrarium) ---------- */
+const tiles=new Map();
+function tXY(lat,lon,z){const n=2**z,lr=lat*D2R;return[(lon+180)/360*n,(1-Math.log(Math.tan(lr)+1/Math.cos(lr))/Math.PI)/2*n]}
+function loadTile(z,x,y){const k=z+'/'+x+'/'+y;if(tiles.has(k))return tiles.get(k).p;
+ const o={a:null};o.p=new Promise(res=>{const im=new Image();im.crossOrigin='anonymous';
+  im.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
+   const d=g.getImageData(0,0,256,256).data,a=new Float32Array(65536);for(let i=0;i<65536;i++)a[i]=d[i*4]*256+d[i*4+1]+d[i*4+2]/256-32768;o.a=a}catch(e){}res()};
+  im.onerror=()=>res();im.src=`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`});
+ tiles.set(k,o);return o.p}
+function pix(z,ix,iy){const t=tiles.get(z+'/'+(ix>>8)+'/'+(iy>>8));return t&&t.a?t.a[(iy&255)*256+(ix&255)]:NaN}
+function elevZ(lat,lon,z){const[fx,fy]=tXY(lat,lon,z);const px=fx*256-.5,py=fy*256-.5,x0=Math.floor(px),y0=Math.floor(py),u=px-x0,v=py-y0;
+ const a=pix(z,x0,y0),b=pix(z,x0+1,y0),c=pix(z,x0,y0+1),d=pix(z,x0+1,y0+1);
+ return(a*(1-u)+b*u)*(1-v)+(c*(1-u)+d*u)*v}
+const ZB=[[3000,13],[16000,12],[61000,10]];
+function elevAt(lat,lon,d){for(const[r,z]of ZB){if(d<=r){const h=elevZ(lat,lon,z);if(!isNaN(h))return h}}return elevZ(lat,lon,10)}
+async function loadDEM(){const jobs=[];
+ for(const[r,z]of ZB){const dl=r*ky,dn=r*kx;const[x0,y0]=tXY(S.lat+dl,S.lon-dn,z),[x1,y1]=tXY(S.lat-dl,S.lon+dn,z);
+  for(let x=Math.floor(x0);x<=Math.floor(x1);x++)for(let y=Math.floor(y0);y<=Math.floor(y1);y++)jobs.push([z,x,y])}
+ let done=0;const q=jobs.slice();
+ const worker=async()=>{while(q.length){const j=q.shift();await loadTile(...j);done++;if(done%6==0)status(`טוען נתוני גובה ${done}/${jobs.length}…`)}};
+ await Promise.all(Array.from({length:8},worker))}
+
+/* ray march: running maxima along an azimuth */
+function march(az,dmax,recs){const ca=Math.cos(az*D2R),sa=Math.sin(az*D2R);let d=30,max=-90,dAt=0;
+ while(d<dmax){const h=elevAt(S.lat+d*ca*ky,S.lon+d*sa*kx,d);if(h===h){const a=angle(h,d);if(a>max){max=a;dAt=d;if(recs)recs.push(a,d)}}d+=Math.max(20,d*.012)}
+ return{max,dAt}}
+
+/* ---------- OpenStreetMap ---------- */
+async function fetchOSM(){const p=`(around:%R,${S.lat.toFixed(5)},${S.lon.toFixed(5)})`,A=r=>p.replace('%R',r);
+ const q=`[out:json][timeout:90];
+(node["natural"~"^(peak|volcano|hill)$"]["name"]${A(55000)};
+node["place"~"^(city|town)$"]["name"]${A(45000)};
+node["place"~"^(village|suburb)$"]["name"]${A(9000)};
+node["place"="neighbourhood"]["name"]${A(2500)};
+nwr["building"]["name"]["building:levels"~"^([2-9][0-9]|1[5-9])$"]${A(9000)};
+nwr["building"]["name"]["height"~"^([4-9][0-9]|[1-9][0-9][0-9])([.][0-9]+)?( ?m)?$"]${A(9000)};
+nwr["man_made"~"^(tower|communications_tower|water_tower|lighthouse|chimney)$"]["name"]${A(9000)};
+);out tags center;
+(way["highway"~"^(motorway|trunk|primary)$"]${A(3500)};way["highway"="secondary"]["name"]${A(1500)};);out tags geom;`;
+ let last;for(const u of OVERPASS){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
+  if(r.ok)return await r.json();last=new Error('HTTP '+r.status)}catch(e){last=e}}
+ throw last}
+
+const nm=t=>t['name:he']||t.name||'';
+function buildFeats(osm){const out=[],seen=new Set(),roads=new Map();
+ for(const e of osm.elements||[]){const t=e.tags||{},k=e.type+e.id;if(seen.has(k))continue;seen.add(k);
+  if(t.highway){if(!e.geometry)continue;const nn=nm(t),ref=t.ref||'';const name=nn?(ref&&!nn.includes(ref)?`${nn} (${ref})`:nn):(ref?'כביש '+ref:'');if(!name)continue;
+   const key=nn||ref;let best=null;for(const g of e.geometry){const p=proj(g.lat,g.lon);if(!best||p.d<best.d)best={d:p.d,az:p.az,lat:g.lat,lon:g.lon}}
+   const cur=roads.get(key);if(!cur||best.d<cur.d)roads.set(key,{cat:'road',name,...best,osm:e.type+'/'+e.id,pri:t.highway=='motorway'?300:t.highway=='trunk'?250:t.highway=='primary'?200:100});continue}
+  const lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null)continue;const name=nm(t);if(!name)continue;
+  const p=proj(lat,lon);if(p.d<120)continue;const f={name,lat,lon,d:p.d,az:p.az,osm:e.type+'/'+e.id};
+  if(t.natural){f.cat='peak';f.ele=parseFloat(t.ele);f.pri=(f.ele||100)+(t.natural=='hill'?-150:0)}
+  else if(t.place){f.cat='place';f.sub=t.place;f.pri={city:1000,town:600,village:250,suburb:220,neighbourhood:120}[t.place]||100}
+  else{f.cat='bldg';const h=parseFloat(t.height)||(parseFloat(t['building:levels'])*3.4)||30;f.hgt=Math.round(h);f.pri=h*4}
+  out.push(f)}
+ return out.concat([...roads.values()])}
+
+function placeFeats(){for(const f of S.feats){const ca=Math.cos(f.az*D2R),sa=Math.sin(f.az*D2R);
+  const g=elevAt(f.lat,f.lon,f.d);f.gnd=g===g?g:0;
+  f.h=f.cat=='peak'?(f.ele>0?f.ele:f.gnd):f.cat=='bldg'?f.gnd+f.hgt:f.cat=='place'?f.gnd+40:f.gnd+3;
+  if(f.cat=='peak'&&!(f.ele>0))f.ele=Math.round(f.gnd);
+  f.ang=angle(f.h,f.d);if(f.cat=='road'){f.vis=true;continue}const m=march(f.az,f.d*.97);f.vis=f.ang>=m.max-(f.cat=='place'?.25:.04)||f.d<250}}
+
+function computeSky(){const n=720,a=new Float32Array(n);for(let i=0;i<n;i++)a[i]=march(i*.5,60000).max;S.sky=a}
+
+/* ---------- synthetic panorama from terrain ---------- */
+async function synth(){status('מצייר הדמיה של הנוף…');const cols=3600,W=7200;const recs=[];let top=-90;
+ for(let c=0;c<cols;c++){const r=[];march((c+.5)*360/cols,60000,r);recs.push(r);if(r.length)top=Math.max(top,r[r.length-2]);if(c%300==0)await new Promise(s=>setTimeout(s))}
+ top=Math.max(top+6,8);const bot=-9,pd=W/360,H=Math.round((top-bot)*pd),c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+ const sky=g.createLinearGradient(0,0,0,H*top/(top-bot));sky.addColorStop(0,'#2f6fa6');sky.addColorStop(1,'#cfe3ee');g.fillStyle=sky;g.fillRect(0,0,W,H);
+ const y=a=>(top-a)*pd;
+ const col=d=>{const t=Math.min(1,Math.max(0,Math.log(d/300)/Math.log(60000/300)));const A=[52,70,44],B=[156,182,198];return`rgb(${A.map((v,i)=>Math.round(v+(B[i]-v)*t*t*.95+ (B[i]-v)*t*.05))})`};
+ for(let ci=0;ci<cols;ci++){const r=recs[ci],x=ci*W/cols,w=W/cols+.6;let prev=bot;g.fillStyle=col(40);g.fillRect(x,y(r.length?r[0]:bot),w,H);
+  for(let i=0;i<r.length;i+=2){const a=r[i],d=r[i+1];if(a<=prev)continue;g.fillStyle=col(d);g.fillRect(x,y(a),w,y(prev)-y(a)+.6);
+   if(i+2<r.length&&r[i+3]>d*1.6){g.fillStyle='rgba(20,30,25,.35)';g.fillRect(x,y(a),w,1.2)}prev=a}}
+ const blob=await new Promise(s=>c.toBlob(s,'image/jpeg',.9));S.synthetic=true;
+ await setImage(URL.createObjectURL(blob));S.W=W;S.H=H;S.hfov=360;S.heading=180;S.hz=top/(top-bot);syncInputs();render();
+ status('הדמיה מחושבת מנתוני גובה בלבד (בלי מבנים). צפון בקצה השמאלי.')}
+
+/* ---------- image + metadata ---------- */
+function deep(o,k,depth=0){if(!o||typeof o!='object'||depth>4)return;if(k in o)return o[k];for(const v of Object.values(o)){const r=deep(v,k,depth+1);if(r!==undefined)return r}}
+function setImage(src){return new Promise((res,rej)=>{const im=$('pimg');im.onload=()=>{S.W=im.naturalWidth;S.H=im.naturalHeight;S.hasImg=true;
+ $('drop').style.display='none';$('pv').style.display='block';['clr','save','newimg'].forEach(i=>$(i).hidden=false);res()};im.onerror=()=>rej(new Error('img'));im.src=src})}
+
+async function onFile(file){if(!file)return;S.synthetic=false;S.anchors=[];status('קורא את התמונה…');
+ let m={};try{m=await exifr.parse(file,{tiff:true,exif:true,gps:true,xmp:true,mergeOutput:true})||{}}catch(e){}
+ try{await setImage(URL.createObjectURL(file))}catch(e){status('הדפדפן לא מצליח להציג את הקובץ. נסו לשמור אותו כ-JPG.',1);return}
+ const notes=[];const W=S.W,H=S.H,asp=W/H;
+ const fw=+deep(m,'FullPanoWidthPixels'),cw=+deep(m,'CroppedAreaImageWidthPixels'),cl=+deep(m,'CroppedAreaLeftPixels')||0,
+  fh=+deep(m,'FullPanoHeightPixels'),ch=+deep(m,'CroppedAreaImageHeightPixels'),ct=+deep(m,'CroppedAreaTopPixels')||0,pose=deep(m,'PoseHeadingDegrees');
+ const dir=deep(m,'GPSImgDirection'),f35=+deep(m,'FocalLengthIn35mmFormat');
+ if(fw&&cw){S.hfov=Math.min(360,cw/fw*360);S.hz=fh&&ch?(fh/2-ct)/ch:.5;notes.push('נתוני פנורמה מהמצלמה')}
+ else if(asp>1.9&&asp<2.1){S.hfov=360;S.hz=.5;notes.push('נראית כמו פנורמה מלאה של 360°')}
+ else if(asp>=2.1){S.hfov=Math.min(360,Math.round(79*asp));S.hz=.5;notes.push(`זווית רוחב משוערת ${S.hfov}°`)}
+ else{const side=W>=H?36:24;S.hfov=f35?2*Math.atan(side/2/f35)*R2D:65;S.hz=.5;notes.push(`תמונה רגילה, זווית ${Math.round(S.hfov)}°`)}
+ if(pose!=null&&fw&&cw)S.heading=(+pose+((cl+cw/2)-fw/2)/fw*360+720)%360;
+ else if(dir!=null&&!isNaN(+dir))S.heading=+dir;
+ else{notes.push('אין כיוון בתמונה, כדאי לכייל');}
+ const lat=m.latitude,lon=m.longitude,alt=+deep(m,'GPSAltitude');S.meta={alt:isNaN(alt)?null:alt};
+ syncInputs();
+ if(lat!=null&&lon!=null&&Math.abs(lat)<=90){notes.unshift(`מיקום ${(+lat).toFixed(5)}, ${(+lon).toFixed(5)}`+(dir!=null?`, כיוון ${Math.round(dir)}°`:''));
+  setLoc(+lat,+lon,true);await loadAll(notes)}
+ else{status('אין מיקום בתמונה. לחצו על המפה במקום שבו צולמה.',1);render()}}
+
+/* ---------- main load ---------- */
+let loadId=0;
+async function loadAll(notes=[]){const id=++loadId;if(S.lat==null)return;S.feats=[];S.sky=null;render();
+ kx=1/(111320*Math.cos(S.lat*D2R));status('מוריד נתוני מפה וגובה…');
+ let osm=null,err=null;await Promise.all([fetchOSM().then(o=>osm=o).catch(e=>err=e),loadDEM()]);if(id!=loadId)return;
+ S.ground=elevAt(S.lat,S.lon,0);if(!(S.ground===S.ground))S.ground=0;
+ if(S.meta&&S.meta.alt!=null&&S.meta.alt-S.ground>8&&S.meta.alt-S.ground<600){S.agl=Math.round(S.meta.alt-S.ground);$('agl').value=S.agl;notes.push(`גובה ${S.agl} מ' מעל הקרקע לפי ה-GPS`)}
+ S.eye=S.ground+S.agl;
+ S.feats=osm?buildFeats(osm):[];placeFeats();computeSky();S.loadedFor=S.lat+','+S.lon;drawMapFeats();
+ if(!S.hasImg){await synth();if(id!=loadId)return}
+ render();const n=S.feats.filter(f=>f.vis).length;
+ status((S.synthetic?'הדמיה מנתוני גובה בלבד, צפון בקצה השמאלי. ':'')+(err?'לא הצלחתי להוריד נתונים מ-OpenStreetMap, מוצג רק קו הרכס. ':'')+(notes.length?notes.join(' · ')+'. ':'')+`נמצאו ${S.feats.length} נקודות ציון, ${n} נראות מכאן. גובה הקרקע ${Math.round(S.ground)} מ'.`,!!err)}
+
+/* ---------- rendering ---------- */
+function measure(t){const c=measure.c||(measure.c=document.createElement('canvas').getContext('2d'));c.font='13px Rubik, Arial';return c.measureText(t).width}
+function render(){if(!S.hasImg)return;const th=$('track').clientHeight,s=th/S.H,dw=S.W*s;$('track').style.width=dw+'px';
+ const ov=$('ov'),P=ppd()*s;let h='';
+ // compass ticks
+ for(let az=0;az<360;az+=5){const x=xOf(az);if(x==null)continue;const X=x*s;h+=`<div class="tk" style="left:${X}px;height:${az%45?6:12}px"></div>`;
+  if(az%90==0)h+=`<div class="tl big" style="left:${X}px;top:12px">${['צפון','מזרח','דרום','מערב'][az/90]}</div>`;else if(az%15==0&&P*15>34)h+=`<div class="tl" style="left:${X}px;top:12px">${az}°</div>`}
+ // skyline
+ let sky='';if(S.sky&&S.showSky){let pts=[];for(let i=0;i<=720;i++){const az=(i*.5)%360,x=xOf(az);if(x==null){if(pts.length>1)sky+=`<polyline points="${pts.join(' ')}"/>`;pts=[];continue}
+  const prevx=pts.length?+pts[pts.length-1].split(',')[0]:-1;if(prevx>x*s){if(pts.length>1)sky+=`<polyline points="${pts.join(' ')}"/>`;pts=[]}pts.push((x*s).toFixed(1)+','+(yOf(S.sky[i%720])*s).toFixed(1))}
+  if(pts.length>1)sky+=`<polyline points="${pts.join(' ')}"/>`}
+ $('sky').innerHTML=`<g fill="none" stroke="#ffffffb0" stroke-width="1.3" stroke-dasharray="4 3">${sky}</g>`;
+ // labels
+ const list=S.feats.filter(f=>S.cats[f.cat]&&(f.vis||S.showHid)).map(f=>({f,x:xOf(f.az)})).filter(o=>o.x!=null).map(o=>({...o,X:o.x*s,Y:yOf(o.f.ang)*s}))
+  .sort((a,b)=>(b.f.vis-a.f.vis)||(b.f.pri-a.f.pri)||(a.f.d-b.f.d));
+ const rowsT=[],rowsB=[],RH=24,top0=30;
+ const fits=(rows,r,a,b)=>!(rows[r]||[]).some(([s0,e0])=>a<e0+6&&b>s0-6);
+ let shown=0;
+ for(const o of list){const f=o.f,txt=f.name,sub=f.d>=1000?(f.d/1000).toFixed(f.d<10000?1:0)+' ק"מ':Math.round(f.d)+' מ\'',extra=f.cat=='peak'&&f.ele?` · ${f.ele} מ'`:'';
+  const w=measure(txt)+measure(sub+extra)*.85+22,a=o.X-4,b=a+w;const bottom=f.cat=='road';const rows=bottom?rowsB:rowsT;let r=-1;
+  for(let i=0;i<12;i++){const ry=bottom?th-RH-6-i*RH:top0+i*RH;if(bottom?ry<o.Y+12:ry+RH>o.Y-8)break;if(fits(rows,i,a,b)){r=i;break}}
+  if(r<0)continue;(rows[r]=rows[r]||[]).push([a,b]);shown++;
+  const ry=bottom?th-RH-6-r*RH:top0+r*RH,cl=f.cat+(f.vis?'':' hid')+(S.sel===f?' sel':'');const idx=S.feats.indexOf(f);
+  const l1=bottom?o.Y:ry+20,l2=bottom?ry:o.Y;
+  h+=`<div class="ln ${f.cat}" style="left:${o.X}px;top:${l1}px;height:${Math.max(0,l2-l1)}px"></div><div class="dt ${f.cat}" style="left:${o.X}px;top:${o.Y}px"></div>`+
+   `<div class="lb ${cl}" data-i="${idx}" style="left:${a}px;top:${ry}px" dir="rtl">${esc(txt)}<small>${esc(sub+extra)}</small></div>`}
+ for(const an of S.anchors)h+=`<div class="anc" style="left:${an.x*s}px;top:${an.y*s}px"></div>`;
+ ov.innerHTML=h;$('sky').setAttribute('viewBox',`0 0 ${dw} ${th}`);$('sky').setAttribute('width',dw);$('sky').setAttribute('height',th);
+ drawWedge()}
+
+/* ---------- calibration ---------- */
+function solve(){const A=S.anchors;if(!A.length)return;const p=ppd();
+ if(A.length==1){const a=A[0];S.heading=((S.heading+(a.f.az-azOf(a.x)))%360+360)%360}
+ else{const base=A[0].f.az,xs=A.map(a=>a.x),zs=A.map(a=>base+((a.f.az-base+540)%360-180));const n=A.length,mx=xs.reduce((u,v)=>u+v)/n,mz=zs.reduce((u,v)=>u+v)/n;
+  let sxz=0,sxx=0;for(let i=0;i<n;i++){sxz+=(xs[i]-mx)*(zs[i]-mz);sxx+=(xs[i]-mx)**2}const b=sxz/sxx;const hf=S.W*b;
+  if(!(b>0)||hf<3||hf>400){status('שתי הנקודות לא מסתדרות יחד. אולי אחת מהן לא נבחרה נכון.',1);S.anchors.pop();return}
+  S.hfov=Math.min(360,hf);const left=mz-mx*b;S.heading=((left+S.hfov/2)%360+360)%360}
+ const q=ppd();S.hz=Math.min(1,Math.max(0,A.reduce((u,a)=>u+(a.y+a.f.ang*q),0)/A.length/S.H));syncInputs();render()}
+
+function openMenu(ev){const tr=$('track'),rc=tr.getBoundingClientRect(),s=tr.clientHeight/S.H,x=(ev.clientX-rc.left)/s,y=(ev.clientY-rc.top)/s;
+ if(!S.feats.length){return}const az=azOf(x);
+ const c=S.feats.map(f=>({f,dz:Math.abs((f.az-az+540)%360-180)})).filter(o=>o.dz<30&&o.f.cat!='road').sort((a,b)=>(a.dz-b.dz)-(b.f.vis-a.f.vis)*2).slice(0,7);
+ const m=$('menu');m.innerHTML=`<p>מה יש בנקודה הזאת?</p>`+c.map(o=>`<button data-i="${S.feats.indexOf(o.f)}"><span>${esc(o.f.name)}</span><span>${CAT[o.f.cat]} · ${(o.f.d/1000).toFixed(1)} ק"מ</span></button>`).join('')+`<button data-i="-1"><span>ביטול</span><span></span></button>`;
+ m.style.display='block';const pv=$('pv');let L=ev.clientX-pv.getBoundingClientRect().left+pv.scrollLeft+10;L=Math.min(L,pv.scrollLeft+pv.clientWidth-m.offsetWidth-6);
+ m.style.left=Math.max(pv.scrollLeft+4,L)+'px';m.style.top=Math.min(ev.clientY-pv.getBoundingClientRect().top,pv.clientHeight-m.offsetHeight-6)+'px';m.dataset.x=x;m.dataset.y=y}
+$('menu').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const m=$('menu');m.style.display='none';const i=+b.dataset.i;if(i<0)return;
+ S.anchors=S.anchors.filter(a=>a.f!==S.feats[i]);if(S.anchors.length>=3)S.anchors.shift();S.anchors.push({x:+m.dataset.x,y:+m.dataset.y,f:S.feats[i]});solve();
+ status(S.anchors.length==1?`כוילתי לפי ${S.feats[i].name}. נקודה נוספת תכייל גם את זווית הרוחב.`:`כוילתי לפי ${S.anchors.length} נקודות. זווית רוחב ${S.hfov.toFixed(1)}°.`)});
+$('track').addEventListener('click',e=>{const lb=e.target.closest('.lb');if(lb){select(S.feats[+lb.dataset.i]);return}openMenu(e)});
+document.addEventListener('keydown',e=>{if(e.key=='Escape')$('menu').style.display='none'});
+
+function select(f){S.sel=f;render();const el=$('info');if(!f){el.style.display='none';return}el.style.display='block';
+ el.innerHTML=`<b class="${f.cat}">${esc(f.name)}</b><div class="meta">${CAT[f.cat]}${f.sub?' ('+esc(f.sub)+')':''} · מרחק ${(f.d/1000).toFixed(2)} ק"מ · כיוון ${Math.round(f.az)}°<br>`+
+ (f.cat=='peak'?`גובה ${f.ele} מ' · `:f.cat=='bldg'?`גובה המבנה ${f.hgt} מ' · `:'')+`זווית ${f.ang.toFixed(2)}° · ${f.vis?'נראה מכאן':'מוסתר על ידי פני השטח'}<br>`+
+ `<a href="https://www.openstreetmap.org/${esc(f.osm)}" target="_blank" rel="noopener">פתיחה ב-OpenStreetMap</a></div>`;
+ if(mk.sel)map.removeLayer(mk.sel);mk.sel=L.polyline([[S.lat,S.lon],[f.lat,f.lon]],{color:'#fff',weight:2,dashArray:'5 5'}).addTo(map)}
+
+/* ---------- map ---------- */
+const map=L.map('map',{zoomControl:true}).setView([31.9,35.0],8);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+const mk={me:null,wedge:null,feats:L.layerGroup().addTo(map),sel:null};
+const colors={peak:'#ffb357',place:'#7cc8ff',bldg:'#d3b0ff',road:'#ff7b5c'};
+function setLoc(lat,lon,fromImg){S.lat=lat;S.lon=lon;kx=1/(111320*Math.cos(lat*D2R));S.anchors=[];
+ if(!mk.me){mk.me=L.marker([lat,lon],{draggable:true,icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[16,16],iconAnchor:[8,8]})}).addTo(map);
+  mk.me.on('dragend',()=>{const p=mk.me.getLatLng();setLoc(p.lat,p.lng);if(S.synthetic)toDrop();loadAll()})}
+ else mk.me.setLatLng([lat,lon]);
+ map.setView([lat,lon],Math.max(map.getZoom(),12));$('loc').textContent=`${lat.toFixed(5)}, ${lon.toFixed(5)}`+(fromImg?' (מהתמונה)':'')+'. אפשר לגרור את הסמן לתיקון.'}
+function toDrop(){S.hasImg=false;S.synthetic=false;$('pv').style.display='none';$('drop').style.display='grid';['clr','save','newimg'].forEach(i=>$(i).hidden=true)}
+map.on('click',e=>{if(S.hasImg&&!S.synthetic&&S.lat!=null)return;if(S.synthetic)toDrop();
+ setLoc(e.latlng.lat,e.latlng.lng);loadAll()});
+function drawMapFeats(){mk.feats.clearLayers();for(const f of S.feats){if(!f.vis&&f.cat!='road')continue;
+ L.circleMarker([f.lat,f.lon],{radius:f.cat=='road'?3:4,color:colors[f.cat],weight:1,fillOpacity:.9}).bindTooltip(f.name).on('click',()=>select(f)).addTo(mk.feats)}}
+function drawWedge(){if(S.lat==null)return;if(mk.wedge)map.removeLayer(mk.wedge);if(S.hfov>=359.5){mk.wedge=null;return}
+ const r=8000,pts=[[S.lat,S.lon]];for(let i=0;i<=24;i++){const az=(S.heading-S.hfov/2+S.hfov*i/24)*D2R;pts.push([S.lat+r*Math.cos(az)*ky,S.lon+r*Math.sin(az)*kx])}
+ mk.wedge=L.polygon(pts,{color:'#ffb357',weight:1,fillOpacity:.12,interactive:false}).addTo(map)}
+
+/* ---------- controls ---------- */
+function syncInputs(){$('hd').value=$('hdn').value=(+S.heading).toFixed(1);$('fv').value=$('fvn').value=(+S.hfov).toFixed(1);$('hz').value=$('hzn').value=(S.hz*100).toFixed(1)}
+const bind=(r,n,fn)=>{const f=v=>{fn(+v);syncInputs();render()};$(r).addEventListener('input',e=>f(e.target.value));$(n).addEventListener('change',e=>f(e.target.value))};
+bind('hd','hdn',v=>S.heading=((v%360)+360)%360);bind('fv','fvn',v=>S.hfov=Math.min(360,Math.max(3,v)));bind('hz','hzn',v=>S.hz=Math.min(1,Math.max(0,v/100)));
+$('agl').addEventListener('change',e=>{S.agl=Math.max(0,+e.target.value||0);if(!S.loadedFor)return;S.eye=S.ground+S.agl;placeFeats();computeSky();drawMapFeats();render()});
+document.querySelectorAll('[data-c]').forEach(c=>c.addEventListener('change',()=>{S.cats[c.dataset.c]=c.checked;render()}));
+$('showhid').addEventListener('change',e=>{S.showHid=e.target.checked;render()});
+$('showsky').addEventListener('change',e=>{S.showSky=e.target.checked;render()});
+$('clr').addEventListener('click',()=>{S.anchors=[];render();status('נקודות הכיול נוקו. הכיוון והזווית נשארו כמו שהם.')});
+$('newimg').addEventListener('click',()=>$('file').click());
+$('file').addEventListener('change',e=>onFile(e.target.files[0]));
+const dz=$('drop');dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');onFile(e.dataTransfer.files[0])});
+$('pv').addEventListener('scroll',()=>{$('menu').style.display='none'});
+new ResizeObserver(()=>render()).observe($('pv'));
+$('save').addEventListener('click',saveImage);
+
+/* ---------- export ---------- */
+async function saveImage(){const im=$('pimg'),sc=Math.min(1,8000/S.W),W=Math.round(S.W*sc),H=Math.round(S.H*sc),c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+ g.drawImage(im,0,0,W,H);const tr=$('track'),k=W/tr.clientWidth;g.save();g.scale(k,k);g.font='13px Rubik, Arial';g.textBaseline='middle';
+ for(const d of $('ov').children){const cs=getComputedStyle(d),x=parseFloat(d.style.left),y=parseFloat(d.style.top),col=cs.getPropertyValue('--c').trim()||'#fff';
+  if(d.classList.contains('ln')){g.strokeStyle=col;g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(x,y+parseFloat(d.style.height));g.stroke()}
+  else if(d.classList.contains('dt')){g.fillStyle=col;g.beginPath();g.arc(x,y,3.5,0,7);g.fill()}
+  else if(d.classList.contains('lb')){const w=d.offsetWidth;g.fillStyle='rgba(11,22,32,.85)';g.fillRect(x,y,w,20);g.fillStyle=col;g.fillRect(x+w-3,y,3,20);g.fillStyle='#e9eff3';g.direction='rtl';g.textAlign='right';g.fillText(d.textContent,x+w-7,y+10)}}
+ g.restore();const url=c.toDataURL('image/jpeg',.9);const a=document.createElement('a');a.href=url;a.download='panorama-labels.jpg';document.body.append(a);a.click();a.remove()}
+}
+</script>
+</body>
+</html>
