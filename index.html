@@ -47,6 +47,8 @@ background:linear-gradient(#0f2230,#173244 60%,#1c3a2d 60.2%,#13261d);position:r
 .peak{--c:var(--peak)}.place{--c:var(--place)}.bldg{--c:var(--bldg)}.road{--c:var(--road)}.wiki{--c:var(--wiki)}
 #menu{position:absolute;z-index:5;background:#15242ef5;border:1px solid #3a5666;border-radius:12px;padding:8px;display:none;width:min(290px,80vw);direction:rtl;box-shadow:0 8px 30px #000a}
 #menu p{margin:2px 4px 6px;font-size:13px;color:var(--mute)}
+#msq{width:100%;box-sizing:border-box;margin:2px 0 6px;padding:8px 10px;border-radius:8px;border:1px solid #3a5666;background:#0d1a22;color:inherit;font:inherit;font-size:15px}
+#mlist{max-height:min(46vh,330px);overflow-y:auto}
 #menu button{display:flex;justify-content:space-between;gap:8px;width:100%;margin:3px 0;min-height:38px;padding:6px 10px;text-align:start}
 #menu button span:last-child{color:var(--mute);font-size:12px}
 #bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
@@ -382,9 +384,18 @@ function solve(){const A=S.anchors;if(!A.length)return;const p=ppd();
 function openMenu(ev){const tr=$('track'),rc=tr.getBoundingClientRect(),s=tr.clientHeight/S.H,x=(ev.clientX-rc.left)/s,y=(ev.clientY-rc.top)/s;
  if(!S.feats.length){return}const az=azOf(x);
  const c=S.feats.map(f=>({f,dz:Math.abs((f.az-az+540)%360-180)})).filter(o=>o.dz<30&&o.f.cat!='road').sort((a,b)=>(a.dz-b.dz)-(b.f.vis-a.f.vis)*2).slice(0,7);
- const m=$('menu');m.innerHTML=`<p>מה יש בנקודה הזאת?</p>`+c.map(o=>`<button data-i="${S.feats.indexOf(o.f)}"><span>${esc(o.f.name)}</span><span>${CAT[o.f.cat]} · ${(o.f.d/1000).toFixed(1)} ק"מ</span></button>`).join('')+`<button data-i="-1"><span>ביטול</span><span></span></button>`;
+ const m=$('menu');m.innerHTML=`<p>מה יש בנקודה הזאת?</p><input id="msq" type="search" placeholder="חיפוש לפי שם" autocomplete="off" enterkeyhint="search"><div id="mlist"></div>`;
+ m._near=c.map(o=>o.f);menuList('');
  m.style.display='block';const pv=$('pv');let L=ev.clientX-pv.getBoundingClientRect().left+pv.scrollLeft+10;L=Math.min(L,pv.scrollLeft+pv.clientWidth-m.offsetWidth-6);
  m.style.left=Math.max(pv.scrollLeft+4,L)+'px';m.style.top=Math.min(ev.clientY-pv.getBoundingClientRect().top,pv.clientHeight-m.offsetHeight-6)+'px';m.dataset.x=x;m.dataset.y=y}
+function menuItem(f){return`<button data-i="${S.feats.indexOf(f)}"><span>${esc(f.name)}</span><span>${CAT[f.cat]} · ${(f.d/1000).toFixed(1)} ק"מ</span></button>`}
+const normS=x=>(x||'').toLowerCase().replace(/[\s\-–"'״׳().,]/g,'');
+function menuList(q){const m=$('menu');q=normS(q||'');let list,msg='';
+ if(!q)list=m._near;else{list=S.feats.filter(f=>f.cat!='road'&&normS(f.name).includes(q)).sort((a,b)=>(normS(b.name).startsWith(q)-normS(a.name).startsWith(q))||(b.vis-a.vis)||((b.pri||0)-(a.pri||0))||(a.d-b.d)).slice(0,8);
+  if(!list.length)msg='<p>לא מצאתי בנתונים שנטענו.</p>'}
+ $('mlist').innerHTML=msg+list.map(menuItem).join('')+`<button data-i="-1"><span>ביטול</span><span></span></button>`}
+$('menu').addEventListener('input',e=>{if(e.target.id=='msq')menuList(e.target.value)});
+$('menu').addEventListener('keydown',e=>{if(e.target.id=='msq'&&e.key=='Enter'){e.preventDefault();const b=$('mlist').querySelector('button');if(b)b.click()}});
 $('menu').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const m=$('menu');m.style.display='none';const i=+b.dataset.i;if(i<0)return;
  S.anchors=S.anchors.filter(a=>a.f!==S.feats[i]);if(S.anchors.length>=3)S.anchors.shift();S.anchors.push({x:+m.dataset.x,y:+m.dataset.y,f:S.feats[i]});solve();
  status(S.anchors.length==1?`כוילתי לפי ${S.feats[i].name}. נקודה נוספת תכייל גם את זווית הרוחב.`:`כוילתי לפי ${S.anchors.length} נקודות. זווית רוחב ${S.hfov.toFixed(1)}°.`)});
