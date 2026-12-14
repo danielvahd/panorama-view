@@ -290,7 +290,10 @@ async function onFile(file){if(!file)return;S.synthetic=false;S.anchors=[];statu
  syncInputs();
  if(lat!=null&&lon!=null&&Math.abs(lat)<=90){notes.unshift(`מיקום ${(+lat).toFixed(5)}, ${(+lon).toFixed(5)}`+(dir!=null?`, כיוון ${Math.round(dir)}°`:''));
   S.imgLoc=true;setLoc(+lat,+lon,true);await loadAll(notes)}
- else{S.imgLoc=false;S.feats=[];S.sky=null;status('בתמונה אין נתוני מיקום'+(dir!=null?` (יש כיוון: ${Math.round(dir)}°)`:'')+'. בטלפון אנדרואיד גלריית התמונות מוחקת את המיקום בהעלאה, אז כדאי לבחור שוב דרך "מתוך הקבצים". אפשר גם ללחוץ על המפה במקום הצילום, או על "המיקום שלי" אם אתם שם.',1);render()}}
+ else{S.imgLoc=false;S.feats=[];S.sky=null;
+  const found=[];if(dir!=null)found.push(`כיוון ${Math.round(dir)}°`);if(pose!=null)found.push(`כיוון פנורמה ${Math.round(+pose)}°`);if(fw&&cw)found.push('נתוני פנורמה');if(!isNaN(alt))found.push(`גובה ${Math.round(alt)} מ'`);
+  const nk=Object.keys(m).length;
+  status(`בתמונה אין נתוני מיקום. הקובץ: ${file.name}, ${(file.type||'?')}, ${nk} שדות מידע`+(found.length?`, נמצאו: ${found.join(', ')}`:', בלי כיוון')+'. בטלפון אנדרואיד גלריית התמונות מוחקת את המיקום בהעלאה, אז כדאי לבחור שוב דרך "מתוך הקבצים". אפשר גם ללחוץ על המפה במקום הצילום, או על "המיקום שלי" אם אתם שם.',1);render()}}
 
 /* ---------- main load ---------- */
 let loadId=0;
