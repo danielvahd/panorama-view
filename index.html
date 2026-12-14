@@ -34,6 +34,7 @@ background:linear-gradient(#0f2230,#173244 60%,#1c3a2d 60.2%,#13261d);position:r
 #pimg{height:100%;width:auto;display:block;user-select:none;-webkit-user-drag:none}
 #sky,#ov{position:absolute;inset:0}
 #sky{pointer-events:none}
+#sky .rdl>g:last-child polyline.sel{stroke:#ffc2b3;stroke-width:4}
 .lb{position:absolute;white-space:nowrap;font-size:13px;line-height:20px;padding:0 6px;border-radius:6px;background:#0b1620d9;border-inline-start:3px solid var(--c);cursor:pointer;color:var(--ink)}
 .lb small{color:var(--mute);margin-inline-start:4px;font-size:11px}
 .lb.hid{opacity:.5;border-style:dashed}.lb.sel{background:var(--c);color:#111}.lb.sel small{color:#222}
@@ -241,7 +242,8 @@ function buildFeats(osm){const out=[],seen=new Set(),roads=new Map();
  for(const e of osm.elements||[]){const t=e.tags||{},k=e.type+e.id;if(seen.has(k))continue;seen.add(k);
   if(t.highway){if(!e.geometry)continue;const nn=nm(t),ref=t.ref||'';const name=nn?(ref&&!nn.includes(ref)?`${nn} (${ref})`:nn):(ref?'כביש '+ref:'');if(!name)continue;
    const key=nn||ref;let best=null;for(const g of e.geometry){if(!g||g.lat==null)continue;const p=proj(g.lat,g.lon);if(!best||p.d<best.d)best={d:p.d,az:p.az,lat:g.lat,lon:g.lon}}
-   if(!best)continue;const cur=roads.get(key);if(!cur||best.d<cur.d)roads.set(key,{cat:'road',name,...best,osm:e.type+'/'+e.id,pri:t.highway=='motorway'?300:t.highway=='trunk'?250:t.highway=='primary'?200:100});continue}
+   if(!best)continue;const line=e.geometry.map(g=>g&&g.lat!=null?[g.lat,g.lon]:null);const cur=roads.get(key);
+   if(!cur||best.d<cur.d)roads.set(key,{cat:'road',name,...best,osm:e.type+'/'+e.id,pri:t.highway=='motorway'?300:t.highway=='trunk'?250:t.highway=='primary'?200:100,lines:(cur?cur.lines:[]).concat([line])});else cur.lines.push(line);continue}
   const lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null)continue;const name=nm(t);if(!name)continue;
   const p=proj(lat,lon);if(p.d<120)continue;const f={name,lat,lon,d:p.d,az:p.az,osm:e.type+'/'+e.id};
   if(t.natural){f.cat='peak';f.ele=parseFloat(t.ele);f.pri=(f.ele||100)+(t.natural=='hill'?-150:0)}
@@ -250,11 +252,18 @@ function buildFeats(osm){const out=[],seen=new Set(),roads=new Map();
   out.push(f)}
  return out.concat([...roads.values()])}
 
+/* road course on the photo: densify to ~40 m, project each point, mark points hidden by terrain */
+function roadPath(f){const segs=[];for(const line of f.lines||[]){let seg=[];const flush=()=>{if(seg.length>1)segs.push(seg);seg=[]};
+  for(let i=0;i<line.length;i++){const q=line[i];if(!q){flush();continue}const p0=i&&line[i-1];
+   const n=p0?Math.max(1,Math.ceil(Math.hypot((q[0]-p0[0])/ky,(q[1]-p0[1])/kx)/40)):1;
+   for(let k=p0?1:n;k<=n;k++){const t=p0?k/n:1,lat=p0?p0[0]+(q[0]-p0[0])*t:q[0],lon=p0?p0[1]+(q[1]-p0[1])*t:q[1];
+    const pr=proj(lat,lon);if(pr.d<40||pr.d>6000){flush();continue}const g=elevAt(lat,lon,pr.d);const ang=angle((g===g?g:0)+1,pr.d);
+    const m=march(pr.az,pr.d*.97).max;const vis=pr.d<250||ang>=m-Math.atan(12/pr.d)*R2D;seg.push({az:pr.az,ang,vis,gap:ang-m,d:pr.d})}}flush()}return segs}
 function placeFeats(){for(const f of S.feats){const ca=Math.cos(f.az*D2R),sa=Math.sin(f.az*D2R);
   const g=elevAt(f.lat,f.lon,f.d);f.gnd=g===g?g:0;
   f.h=f.cat=='peak'?(f.ele>0?f.ele:f.gnd):f.cat=='bldg'?f.gnd+f.hgt:f.cat=='place'?f.gnd+40:f.cat=='wiki'?f.gnd+20:f.gnd+3;
   if(f.cat=='peak'&&!(f.ele>0))f.ele=Math.round(f.gnd);
-  f.ang=angle(f.h,f.d);if(f.cat=='road'){f.vis=true;continue}const m=march(f.az,f.d*.97);f.vis=f.ang>=m.max-(f.cat=='place'||f.cat=='wiki'?.25:.04)||f.d<250}}
+  f.ang=angle(f.h,f.d);if(f.cat=='road'){f.vis=true;f.path=roadPath(f);continue}const m=march(f.az,f.d*.97);f.vis=f.ang>=m.max-(f.cat=='place'||f.cat=='wiki'?.25:.04)||f.d<250}}
 
 function computeSky(){const n=720,a=new Float32Array(n);for(let i=0;i<n;i++)a[i]=march(i*.5,60000).max;S.sky=a}
 
@@ -336,7 +345,13 @@ function render(){if(!S.hasImg)return;const th=$('track').clientHeight,s=th/S.H,
  let sky='';if(S.sky&&S.showSky){let pts=[];for(let i=0;i<=720;i++){const az=(i*.5)%360,x=xOf(az);if(x==null){if(pts.length>1)sky+=`<polyline points="${pts.join(' ')}"/>`;pts=[];continue}
   const prevx=pts.length?+pts[pts.length-1].split(',')[0]:-1;if(prevx>x*s){if(pts.length>1)sky+=`<polyline points="${pts.join(' ')}"/>`;pts=[]}pts.push((x*s).toFixed(1)+','+(yOf(S.sky[i%720])*s).toFixed(1))}
   if(pts.length>1)sky+=`<polyline points="${pts.join(' ')}"/>`}
- $('sky').innerHTML=`<g fill="none" stroke="#ffffffb0" stroke-width="1.3" stroke-dasharray="4 3">${sky}</g>`;
+ let rd='',rh='';if(S.cats.road)for(const f of S.feats){if(f.cat!='road'||!f.path)continue;const sel=S.sel===f;
+  for(const seg of f.path){let pts=[],pv=null,px=null;const out=()=>{if(pts.length>1){const s2=`<polyline data-n="${esc(f.name)}" points="${pts.join(' ')}"/>`;if(pv)rd+=sel?s2.replace('<polyline','<polyline class="sel"'):s2;else rh+=s2}pts=[]};
+   for(const p of seg){const x=xOf(p.az);if(x==null||(p.vis!=pv&&pts.length)||(px!=null&&x!=null&&Math.abs(x-px)>S.W/2)){if(pts.length&&x!=null&&p.vis!=pv)pts.push((x*s).toFixed(1)+','+(yOf(p.ang)*s).toFixed(1));out()}
+    if(x==null){px=null;continue}pv=p.vis;px=x;pts.push((x*s).toFixed(1)+','+(yOf(p.ang)*s).toFixed(1))}out()}}
+ $('sky').innerHTML=`<g fill="none" stroke="#ffffffb0" stroke-width="1.3" stroke-dasharray="4 3">${sky}</g>`+
+  (S.showHid&&rh?`<g class="rdh" fill="none" stroke="#ff7b5c" stroke-width="1.5" stroke-dasharray="3 4" opacity=".55">${rh}</g>`:'')+
+  (rd?`<g class="rdl" fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#0009" stroke-width="5">${rd}</g><g stroke="#ff7b5c" stroke-width="2.6">${rd}</g></g>`:'');
  // labels
  const list=S.feats.filter(f=>S.cats[f.cat]&&(f.vis||S.showHid)).map(f=>({f,x:xOf(f.az)})).filter(o=>o.x!=null).map(o=>({...o,X:o.x*s,Y:yOf(o.f.ang)*s}))
   .sort((a,b)=>(b.f.vis-a.f.vis)||(b.f.pri-a.f.pri)||(a.f.d-b.f.d));
@@ -424,7 +439,9 @@ $('copy').addEventListener('click',copyStatus);$('retry').addEventListener('clic
 
 /* ---------- export ---------- */
 async function saveImage(){const im=$('pimg'),sc=Math.min(1,8000/S.W),W=Math.round(S.W*sc),H=Math.round(S.H*sc),c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
- g.drawImage(im,0,0,W,H);const tr=$('track'),k=W/tr.clientWidth;g.save();g.scale(k,k);g.font='13px Rubik, Arial';g.textBaseline='middle';
+ g.drawImage(im,0,0,W,H);const tr=$('track'),k=W/tr.clientWidth;g.save();g.scale(k,k);
+ g.lineCap='round';g.lineJoin='round';for(const [col,lw] of [['rgba(0,0,0,.55)',5],['#ff7b5c',2.6]]){g.strokeStyle=col;g.lineWidth=lw;
+  for(const pl of $('sky').querySelectorAll('.rdl > g:last-child polyline')){const pts=pl.getAttribute('points').split(' ').map(v=>v.split(',').map(Number));g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke()}}g.font='13px Rubik, Arial';g.textBaseline='middle';
  for(const d of $('ov').children){const cs=getComputedStyle(d),x=parseFloat(d.style.left),y=parseFloat(d.style.top),col=cs.getPropertyValue('--c').trim()||'#fff';
   if(d.classList.contains('ln')){g.strokeStyle=col;g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(x,y+parseFloat(d.style.height));g.stroke()}
   else if(d.classList.contains('dt')){g.fillStyle=col;g.beginPath();g.arc(x,y,3.5,0,7);g.fill()}
