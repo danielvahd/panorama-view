@@ -84,8 +84,9 @@ footer a{color:var(--mute)}
  <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 200 L0 150 L80 120 L150 135 L240 70 L300 105 L360 90 L430 40 L500 95 L560 80 L640 120 L720 60 L790 100 L860 85 L930 115 L1000 100 L1000 200Z" fill="#2c4a5c"/><path d="M0 200 L0 170 L120 150 L200 165 L330 130 L420 160 L520 140 L610 160 L700 135 L820 158 L1000 140 L1000 200Z" fill="#23402f"/><g fill="#ffb357"><circle cx="430" cy="40" r="5"/><circle cx="720" cy="60" r="5"/></g><g stroke="#ffb357" stroke-width="1.5"><line x1="430" y1="40" x2="430" y2="8"/><line x1="720" y1="60" x2="720" y2="8"/></g></svg>
  <div class="in">
   <b>גררו לכאן תמונה פנורמית</b>
-  <label class="btn pri" for="file">בחירת תמונה</label>
-  <input id="file" type="file" accept="image/*" hidden>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><label class="btn pri" for="file">בחירת תמונה</label><label class="btn" for="file2">מתוך הקבצים</label></div>
+  <input id="file" type="file" accept="image/*" hidden><input id="file2" type="file" hidden>
+  <small>בטלפון אנדרואיד, "מתוך הקבצים" שומר את מיקום הצילום</small>
   <small>אפשר גם לבחור נקודה על המפה ולקבל הדמיה של הנוף ממנה</small>
  </div>
 </div>
@@ -118,6 +119,7 @@ footer a{color:var(--mute)}
   <h2>מיקום</h2>
   <div id="map"></div>
   <p class="hint" id="loc">לוחצים על המפה כדי לבחור נקודה, או גוררים את הסמן.</p>
+  <button id="myloc">המיקום שלי</button>
  </section>
 </div>
 </main>
@@ -174,27 +176,34 @@ function march(az,dmax,recs){const ca=Math.cos(az*D2R),sa=Math.sin(az*D2R);let d
 
 /* ---------- OpenStreetMap ---------- */
 function bb(r){const dl=r*ky,dn=r*kx;return`(${(S.lat-dl).toFixed(4)},${(S.lon-dn).toFixed(4)},${(S.lat+dl).toFixed(4)},${(S.lon+dn).toFixed(4)})`}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function ovErr(t){const m=/(rate_limited|runtime error[^<\n]{0,90}|timed out[^<\n]{0,40}|out of memory|parse error[^<\n]{0,60}|static error[^<\n]{0,60})/i.exec(t||'');return m?m[1].trim():''}
 async function overpass(q){const errs=[];
- for(const u of OVERPASS){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),45000);
-  try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:ac.signal});
-   if(r.ok){const j=await r.json();if(j.remark&&/error|timed out|runtime/i.test(j.remark)&&!(j.elements||[]).length)errs.push(new URL(u).host+': '+j.remark.slice(0,60));else return j}
-   else errs.push(new URL(u).host+': HTTP '+r.status)}
-  catch(e){errs.push(new URL(u).host+': '+(e.name=='AbortError'?'timeout':e.message))}finally{clearTimeout(t)}}
+ for(const u of OVERPASS){const host=new URL(u).host;
+  for(let tr=0;tr<2;tr++){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),70000);let msg='';
+   try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:ac.signal});
+    const txt=await r.text();let j=null;try{j=JSON.parse(txt)}catch(e){}
+    if(r.ok&&j&&!(j.remark&&/error|timed out/i.test(j.remark)&&!(j.elements||[]).length))return j;
+    msg=j&&j.remark?ovErr(j.remark):((r.ok?'':'HTTP '+r.status+' ')+ovErr(txt)).trim()||'תשובה לא צפויה'}
+   catch(e){msg=e.name=='AbortError'?'timeout':'לא ענה ('+e.message+')'}finally{clearTimeout(t)}
+   if(tr==0&&/rate_limited|429|504|Too Many|timed out|לא ענה/i.test(msg)){await sleep(5000);continue}
+   errs.push(host+': '+msg);break}}
  throw new Error(errs.join(', '))}
-async function fetchOSM(){const H='[out:json][timeout:60];';
- const core=H+`(node["natural"~"^(peak|volcano|hill)$"]["name"]${bb(55000)};
+async function fetchOSM(){const H='[out:json][timeout:120];';
+ const parts=[['הרים ויישובים',H+`(node["natural"~"^(peak|volcano|hill)$"]["name"]${bb(55000)};
 node["place"~"^(city|town)$"]["name"]${bb(45000)};
 node["place"~"^(village|suburb)$"]["name"]${bb(9000)};
 node["place"="neighbourhood"]["name"]${bb(2500)};
-);out tags;`;
- const detail=H+`(nwr["building"]["name"]["building:levels"~"^([2-9][0-9]|1[5-9])$"]${bb(9000)};
-nwr["building"]["name"]["height"~"^([4-9][0-9]|[1-9][0-9][0-9])([.][0-9]+)?( ?m)?$"]${bb(9000)};
+);out tags;`],
+ ['מבנים',H+`(nwr["building"]["name"]["building:levels"~"^([2-9][0-9]|1[5-9])$"]${bb(9000)};
+nwr["building"]["name"]["height"~"^([4-9][0-9]|[1-9][0-9][0-9])"]${bb(9000)};
 nwr["man_made"~"^(tower|communications_tower|water_tower|lighthouse|chimney)$"]["name"]${bb(9000)};
-);out tags center;
-(way["highway"~"^(motorway|trunk|primary)$"]${bb(3500)};way["highway"="secondary"]["name"]${bb(1500)};);out tags geom;`;
- const res=await Promise.allSettled([overpass(core),overpass(detail)]);
- const elements=[],errs=[];res.forEach((r,k)=>{if(r.status=='fulfilled')elements.push(...(r.value.elements||[]));else errs.push((k?'מבנים וכבישים':'הרים ויישובים')+' ('+r.reason.message+')')});
- if(errs.length==2)throw new Error(errs.join('; '));return{elements,errs}}
+);out tags center;`],
+ ['כבישים',H+`(way["highway"~"^(motorway|trunk|primary)$"]${bb(3500)};way["highway"="secondary"]["name"]${bb(1500)};);out tags geom;`]];
+ const elements=[],errs=[];
+ for(const[name,q]of parts){status(`מוריד מ-OpenStreetMap: ${name}…`);
+  try{elements.push(...((await overpass(q)).elements||[]))}catch(e){errs.push(name+' ('+e.message+')')}}
+ if(errs.length==parts.length)throw new Error(errs.join('; '));return{elements,errs}}
 
 /* ---------- Wikipedia (via Wikidata) ---------- */
 async function fetchWiki(){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),40000);
@@ -280,8 +289,8 @@ async function onFile(file){if(!file)return;S.synthetic=false;S.anchors=[];statu
  const lat=m.latitude,lon=m.longitude,alt=+deep(m,'GPSAltitude');S.meta={alt:isNaN(alt)?null:alt};
  syncInputs();
  if(lat!=null&&lon!=null&&Math.abs(lat)<=90){notes.unshift(`מיקום ${(+lat).toFixed(5)}, ${(+lon).toFixed(5)}`+(dir!=null?`, כיוון ${Math.round(dir)}°`:''));
-  setLoc(+lat,+lon,true);await loadAll(notes)}
- else{status('אין מיקום בתמונה. לחצו על המפה במקום שבו צולמה.',1);render()}}
+  S.imgLoc=true;setLoc(+lat,+lon,true);await loadAll(notes)}
+ else{S.imgLoc=false;S.feats=[];S.sky=null;status('בתמונה אין נתוני מיקום'+(dir!=null?` (יש כיוון: ${Math.round(dir)}°)`:'')+'. בטלפון אנדרואיד גלריית התמונות מוחקת את המיקום בהעלאה, אז כדאי לבחור שוב דרך "מתוך הקבצים". אפשר גם ללחוץ על המפה במקום הצילום, או על "המיקום שלי" אם אתם שם.',1);render()}}
 
 /* ---------- main load ---------- */
 let loadId=0;
@@ -364,7 +373,7 @@ function setLoc(lat,lon,fromImg){S.lat=lat;S.lon=lon;kx=1/(111320*Math.cos(lat*D
  else mk.me.setLatLng([lat,lon]);
  map.setView([lat,lon],Math.max(map.getZoom(),12));$('loc').textContent=`${lat.toFixed(5)}, ${lon.toFixed(5)}`+(fromImg?' (מהתמונה)':'')+'. אפשר לגרור את הסמן לתיקון.'}
 function toDrop(){S.hasImg=false;S.synthetic=false;$('pv').style.display='none';$('drop').style.display='grid';['clr','save','newimg'].forEach(i=>$(i).hidden=true)}
-map.on('click',e=>{if(S.hasImg&&!S.synthetic&&S.lat!=null)return;if(S.synthetic)toDrop();
+map.on('click',e=>{if(S.hasImg&&!S.synthetic&&S.imgLoc)return;if(S.synthetic)toDrop();
  setLoc(e.latlng.lat,e.latlng.lng);loadAll()});
 function drawMapFeats(){mk.feats.clearLayers();for(const f of S.feats){if(!f.vis&&f.cat!='road')continue;
  L.circleMarker([f.lat,f.lon],{radius:f.cat=='road'?3:4,color:colors[f.cat],weight:1,fillOpacity:.9}).bindTooltip(f.name).on('click',()=>select(f)).addTo(mk.feats)}}
@@ -381,8 +390,11 @@ document.querySelectorAll('[data-c]').forEach(c=>c.addEventListener('change',()=
 $('showhid').addEventListener('change',e=>{S.showHid=e.target.checked;render()});
 $('showsky').addEventListener('change',e=>{S.showSky=e.target.checked;render()});
 $('clr').addEventListener('click',()=>{S.anchors=[];render();status('נקודות הכיול נוקו. הכיוון והזווית נשארו כמו שהם.')});
-$('newimg').addEventListener('click',()=>$('file').click());
-$('file').addEventListener('change',e=>onFile(e.target.files[0]));
+$('newimg').addEventListener('click',()=>$('file2').click());
+$('file').addEventListener('change',e=>onFile(e.target.files[0]));$('file2').addEventListener('change',e=>onFile(e.target.files[0]));
+$('myloc').addEventListener('click',()=>{if(!navigator.geolocation){status('הדפדפן לא נותן גישה למיקום.',1);return}status('מאתר את המיקום שלך…');
+ navigator.geolocation.getCurrentPosition(p=>{if(S.synthetic)toDrop();setLoc(p.coords.latitude,p.coords.longitude);loadAll(['המיקום שלך לפי הטלפון'])},
+  e=>status('לא הצלחתי לקבל את המיקום ('+e.message+'). אפשר ללחוץ על המפה.',1),{enableHighAccuracy:true,timeout:15000})});
 const dz=$('drop');dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
 dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');onFile(e.dataTransfer.files[0])});
 $('pv').addEventListener('scroll',()=>{$('menu').style.display='none'});
