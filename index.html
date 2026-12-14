@@ -34,6 +34,12 @@ background:linear-gradient(#0f2230,#173244 60%,#1c3a2d 60.2%,#13261d);position:r
 #pimg{height:100%;width:auto;display:block;user-select:none;-webkit-user-drag:none}
 #sky,#ov{position:absolute;inset:0}
 #sky{pointer-events:none}
+#cam{position:fixed;inset:0;z-index:50;background:#000;display:none}
+#camv{width:100%;height:100%;object-fit:contain;display:block}
+#camlv{position:absolute;left:8%;right:8%;top:50%;height:0;border-top:2px solid #ff8f7a;display:none;pointer-events:none}#camlv.ok{border-color:#7fe0a6}
+#camx{position:absolute;left:50%;top:50%;width:24px;height:24px;margin:-12px 0 0 -12px;border:2px solid #fffc;border-radius:50%;pointer-events:none}
+#cambar{position:absolute;left:0;right:0;bottom:0;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:#000a;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;direction:rtl}
+#cambar>div{display:flex;gap:8px}#caminfo{color:#fff;font-size:14px}#camshot{min-width:96px}
 #sky .rdl>g:last-child polyline.sel{stroke:#ffc2b3;stroke-width:4}
 .lb{position:absolute;white-space:nowrap;font-size:13px;line-height:20px;padding:0 6px;border-radius:6px;background:#0b1620d9;border-inline-start:3px solid var(--c);cursor:pointer;color:var(--ink)}
 .lb small{color:var(--mute);margin-inline-start:4px;font-size:11px}
@@ -87,18 +93,23 @@ footer a{color:var(--mute)}
  <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 200 L0 150 L80 120 L150 135 L240 70 L300 105 L360 90 L430 40 L500 95 L560 80 L640 120 L720 60 L790 100 L860 85 L930 115 L1000 100 L1000 200Z" fill="#2c4a5c"/><path d="M0 200 L0 170 L120 150 L200 165 L330 130 L420 160 L520 140 L610 160 L700 135 L820 158 L1000 140 L1000 200Z" fill="#23402f"/><g fill="#ffb357"><circle cx="430" cy="40" r="5"/><circle cx="720" cy="60" r="5"/></g><g stroke="#ffb357" stroke-width="1.5"><line x1="430" y1="40" x2="430" y2="8"/><line x1="720" y1="60" x2="720" y2="8"/></g></svg>
  <div class="in">
   <b>גררו לכאן תמונה פנורמית</b>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><label class="btn pri" for="file">בחירת תמונה</label><label class="btn" for="file2">מתוך הקבצים</label></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><label class="btn pri" for="file">בחירת תמונה</label><label class="btn" for="file2">מתוך הקבצים</label><button class="pri" id="camopen" type="button">צילום מהאתר</button><label class="btn" for="wfile">פתיחת עבודה שמורה</label></div>
+  <input id="wfile" type="file" accept=".json,application/json" hidden>
   <input id="file" type="file" accept="image/*" hidden><input id="file2" type="file" hidden>
   <small>בטלפון אנדרואיד, "מתוך הקבצים" שומר את מיקום הצילום</small>
   <small>אפשר גם לבחור נקודה על המפה ולקבל הדמיה של הנוף ממנה</small>
  </div>
 </div>
+<div id="cam"><video id="camv" playsinline muted></video><div id="camlv"></div><div id="camx"></div>
+ <div id="cambar"><span id="caminfo">מפעיל מצלמה…</span><div><button id="camclose" type="button">ביטול</button><button id="camshot" class="pri" type="button">צילום</button></div></div></div>
 <div id="pv" dir="ltr"><div id="track"><img id="pimg" alt="התמונה הפנורמית"><svg id="sky"></svg><div id="ov"></div></div><div id="menu"></div></div>
 <div id="bar"><span id="st">מחכה לתמונה או לנקודה על המפה.</span>
  <button id="copy" hidden>העתקת ההודעה</button>
  <button id="retry" hidden>לנסות שוב את מה שלא ירד</button>
  <button id="clr" hidden>ניקוי נקודות כיול</button>
  <button id="save" hidden>שמירת התמונה עם הסימונים</button>
+ <button id="savework" hidden>שמירת העבודה</button>
+ <button id="camagain" hidden>צילום מהאתר</button>
  <button id="newimg" hidden>תמונה אחרת</button>
 </div>
 <div class="grid">
@@ -286,9 +297,9 @@ async function synth(){status('מצייר הדמיה של הנוף…');const co
 /* ---------- image + metadata ---------- */
 function deep(o,k,depth=0){if(!o||typeof o!='object'||depth>4)return;if(k in o)return o[k];for(const v of Object.values(o)){const r=deep(v,k,depth+1);if(r!==undefined)return r}}
 function setImage(src){return new Promise((res,rej)=>{const im=$('pimg');im.onload=()=>{S.W=im.naturalWidth;S.H=im.naturalHeight;S.hasImg=true;
- $('drop').style.display='none';$('pv').style.display='block';['clr','save','newimg'].forEach(i=>$(i).hidden=false);res()};im.onerror=()=>rej(new Error('img'));im.src=src})}
+ $('drop').style.display='none';$('pv').style.display='block';['clr','save','newimg','savework','camagain'].forEach(i=>$(i).hidden=false);res()};im.onerror=()=>rej(new Error('img'));im.src=src})}
 
-async function onFile(file){if(!file)return;S.synthetic=false;S.anchors=[];status('קורא את התמונה…');
+async function onFile(file){if(!file)return;if(/\.json$/i.test(file.name||'')||file.type=='application/json')return openWork(file);S.name=file.name||'';S.synthetic=false;S.anchors=[];S.cam=null;status('קורא את התמונה…');
  let m={};try{m=await exifr.parse(file,{tiff:true,exif:true,gps:true,xmp:true,mergeOutput:true})||{}}catch(e){}
  try{await setImage(URL.createObjectURL(file))}catch(e){status('הדפדפן לא מצליח להציג את הקובץ. נסו לשמור אותו כ-JPG.',1);return}
  const notes=[];const W=S.W,H=S.H,asp=W/H;
@@ -335,6 +346,95 @@ async function copyStatus(){const t=$('st').textContent;let ok=false;
  try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
  if(!ok){const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();try{ok=document.execCommand('copy')}catch(e){}a.remove()}
  $('copy').textContent=ok?'הועתק':'לא הצלחתי להעתיק, אפשר לסמן את הטקסט';setTimeout(()=>$('copy').textContent='העתקת ההודעה',2500)}
+
+
+/* ---------- camera: shoot from the site with location, compass and tilt ---------- */
+const CAM={stream:null,o:null,sx:0,sy:0,ready:false,pos:null,watch:null,raf:0};
+function camLongFov(){return +(localStorage.getItem('pv_camL')||65)}
+function declination(lat,lon){return lat>29.3&&lat<33.6&&lon>34.1&&lon<36?5:0}
+function camPose(){const o=CAM.o;if(!o)return null;
+ const a=o.alpha*D2R,b=o.beta*D2R,g=o.gamma*D2R,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(g),sg=Math.sin(g);
+ const R=[[ca*cg-sa*sb*sg,-sa*cb,ca*sg+sa*sb*cg],[sa*cg+ca*sb*sg,ca*cb,sa*sg-ca*sb*cg],[-cb*sg,sb,cb*cg]];
+ const mul=v=>R.map(r=>r[0]*v[0]+r[1]*v[1]+r[2]*v[2]);
+ const c=mul([0,0,-1]),s=((screen.orientation&&screen.orientation.angle)||window.orientation||0)*D2R;
+ const rW=mul([Math.cos(s),-Math.sin(s),0]),uW=mul([Math.sin(s),Math.cos(s),0]);
+ return{head:(Math.atan2(c[0],c[1])*R2D+360)%360,pitch:Math.asin(Math.max(-1,Math.min(1,c[2])))*R2D,roll:Math.atan2(rW[2],uW[2])*R2D}}
+function onOri(e,abs){if(e.alpha==null)return;let al=e.alpha;
+ if(!abs&&e.webkitCompassHeading!=null)al=360-e.webkitCompassHeading;else if(!abs)return;
+ CAM.ready=true;CAM.o={alpha:al,beta:e.beta,gamma:e.gamma}}
+const oriAbs=e=>onOri(e,true),oriRel=e=>onOri(e,false);
+async function camOpen(){
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){status('הדפדפן הזה לא נותן גישה למצלמה מתוך האתר.',1);return}
+ try{if(window.DeviceOrientationEvent&&typeof DeviceOrientationEvent.requestPermission=='function')await DeviceOrientationEvent.requestPermission()}catch(e){}
+ try{CAM.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}},audio:false})}
+ catch(e){status('לא קיבלתי גישה למצלמה ('+e.message+'). אפשר לאשר גישה בהגדרות האתר בדפדפן.',1);return}
+ const v=$('camv');v.srcObject=CAM.stream;await v.play().catch(()=>{});$('cam').style.display='block';document.body.style.overflow='hidden';
+ CAM.ready=false;CAM.o=null;window.addEventListener('deviceorientationabsolute',oriAbs);window.addEventListener('deviceorientation',oriRel);
+ if(navigator.geolocation)CAM.watch=navigator.geolocation.watchPosition(p=>CAM.pos=p,()=>{},{enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+ camLoop()}
+function camClose(){cancelAnimationFrame(CAM.raf);if(CAM.stream)CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null;
+ window.removeEventListener('deviceorientationabsolute',oriAbs);window.removeEventListener('deviceorientation',oriRel);
+ if(CAM.watch!=null&&navigator.geolocation)navigator.geolocation.clearWatch(CAM.watch);CAM.watch=null;$('cam').style.display='none';document.body.style.overflow=''}
+function camFov(w,h){const L=camLongFov()*D2R;return 2*Math.atan(Math.tan(L/2)*w/Math.max(w,h))*R2D}
+function camLoop(){const v=$('camv'),p=camPose(),pos=CAM.pos;let t=[];
+ if(p){const dec=pos?declination(pos.coords.latitude,pos.coords.longitude):0;t.push(`כיוון ${Math.round((p.head+dec)%360)}°`,`הטיה ${p.pitch>=0?'+':''}${p.pitch.toFixed(1)}°`,`סיבוב ${p.roll.toFixed(1)}°`);
+  const lv=$('camlv'),r=v.getBoundingClientRect(),hf=camFov(v.videoWidth||16,v.videoHeight||9),pp=r.width/hf;
+  lv.style.display='block';lv.style.transform=`translateY(${(p.pitch*pp).toFixed(1)}px) rotate(${(-p.roll).toFixed(2)}deg)`;lv.className=Math.abs(p.roll)<1.5?'ok':''}
+ else{t.push('מחכה למצפן…');$('camlv').style.display='none'}
+ t.push(pos?`מיקום ±${Math.round(pos.coords.accuracy)} מ'`:'מחכה למיקום…');
+ $('caminfo').textContent=t.join(' · ');CAM.raf=requestAnimationFrame(camLoop)}
+async function camShoot(){const v=$('camv'),w=v.videoWidth,h=v.videoHeight;if(!w){status('המצלמה עוד לא מוכנה.',1);return}
+ const p=camPose(),pos=CAM.pos;
+ // 1. level the frame (undo roll)
+ const A=document.createElement('canvas');A.width=w;A.height=h;const ga=A.getContext('2d');ga.fillStyle='#000';ga.fillRect(0,0,w,h);
+ ga.translate(w/2,h/2);if(p)ga.rotate(-p.roll*D2R);ga.drawImage(v,-w/2,-h/2,w,h);
+ // 2. perspective -> cylindrical, so angles across the photo are even like in a panorama
+ const hf=camFov(w,h),f=(w/2)/Math.tan(hf/2*D2R),Wc=Math.round(f*hf*D2R),B=document.createElement('canvas');B.width=Wc;B.height=h;const gb=B.getContext('2d');
+ gb.fillStyle='#000';gb.fillRect(0,0,Wc,h);
+ for(let x=0;x<Wc;x++){const th=(x+.5-Wc/2)/f,sx=w/2+f*Math.tan(th),ch=h*Math.cos(th);if(sx<0||sx>=w)continue;gb.drawImage(A,Math.floor(sx),0,1,h,x,(h-ch)/2,1,ch)}
+ const src=B.toDataURL('image/jpeg',.92);camClose();
+ S.synthetic=false;S.anchors=[];S.meta={alt:null};S.cam={w,h};
+ try{await setImage(src)}catch(e){status('לא הצלחתי להציג את הצילום.',1);return}
+ S.hfov=hf;const notes=[];
+ if(p){const dec=pos?declination(pos.coords.latitude,pos.coords.longitude):0;S.heading=(p.head+dec+360)%360;S.hz=.5+p.pitch*(S.W/S.hfov)/S.H;
+  notes.push(`צילום מהאתר: כיוון ${Math.round(S.heading)}° לפי המצפן${dec?' (כולל תיקון של 5° לצפון האמיתי)':''}, הטיה ${p.pitch.toFixed(1)}°`)}
+ else{S.hz=.5;notes.push('צילום מהאתר בלי מצפן, כדאי לכייל לפי שתי נקודות')}
+ notes.push(`זווית רוחב ${Math.round(hf)}°`);syncInputs();
+ if(pos){S.imgLoc=true;notes.push(`מיקום ±${Math.round(pos.coords.accuracy)} מ'`);setLoc(pos.coords.latitude,pos.coords.longitude,true);await loadAll(notes)}
+ else{S.imgLoc=false;S.feats=[];S.sky=null;render();status(notes.join(' · ')+'. לא היה מיקום מהטלפון, אפשר ללחוץ על המפה במקום הצילום.',1)}}
+function camLearn(){if(!S.cam||S.anchors.length<2)return;const{w,h}=S.cam;
+ const L=2*Math.atan(Math.tan(S.hfov/2*D2R)*Math.max(w,h)/w)*R2D;if(L>30&&L<120)localStorage.setItem('pv_camL',L.toFixed(1))}
+
+
+/* ---------- save / open the whole work (photo, location, calibration, data) ---------- */
+const blobToData=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)});
+async function saveWork(){if(S.lat==null&&!S.hasImg){status('אין עדיין עבודה לשמור.',1);return}
+ status('מכין קובץ לשמירה…');let image=null;
+ if(S.hasImg&&!S.synthetic){const src=$('pimg').src;image=src.startsWith('data:')?src:await blobToData(await (await fetch(src)).blob())}
+ const d={app:'panorama-view',v:1,saved:new Date().toISOString(),name:S.name||'',image,synthetic:!!S.synthetic,
+  lat:S.lat,lon:S.lon,imgLoc:!!S.imgLoc,heading:S.heading,hfov:S.hfov,hz:S.hz,agl:S.agl,cam:S.cam||null,
+  cats:S.cats,showHid:S.showHid,showSky:S.showSky,osmEls:S.osmEls||[],wikiList:S.wikiList||null,failed:S.failed||[],
+  anchors:S.anchors.map(a=>({x:a.x,y:a.y,name:a.f.name,cat:a.f.cat,lat:a.f.lat,lon:a.f.lon})),sel:S.sel?{name:S.sel.name,cat:S.sel.cat}:null};
+ const blob=new Blob([JSON.stringify(d)],{type:'application/json'}),a=document.createElement('a');
+ const stamp=new Date().toISOString().slice(0,16).replace(/[-:T]/g,'');a.href=URL.createObjectURL(blob);a.download=`panorama-${stamp}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+ status(`העבודה נשמרה לקובץ ${a.download} (${(blob.size/1048576).toFixed(1)} MB). אפשר לפתוח אותו כאן בכל זמן דרך "פתיחת עבודה שמורה".`)}
+async function openWork(file){let d;try{d=JSON.parse(await file.text())}catch(e){status('הקובץ הזה לא נראה כמו עבודה שמורה מהאתר.',1);return}
+ if(!d||d.app!='panorama-view'){status('הקובץ הזה לא נראה כמו עבודה שמורה מהאתר.',1);return}
+ const id=++loadId;S.anchors=[];S.sel=null;S.cam=d.cam||null;S.meta={alt:null};S.name=d.name||'';status('פותח את העבודה השמורה…');
+ if(d.image){try{await setImage(d.image)}catch(e){status('לא הצלחתי להציג את התמונה מהקובץ.',1);return}S.synthetic=false}else{S.hasImg=false;S.synthetic=false}
+ S.heading=+d.heading||0;S.hfov=+d.hfov||360;S.hz=d.hz!=null?+d.hz:.5;S.agl=d.agl!=null?+d.agl:S.agl;$('agl').value=S.agl;syncInputs();
+ if(d.cats)Object.assign(S.cats,d.cats);S.showHid=!!d.showHid;S.showSky=d.showSky!==false;
+ document.querySelectorAll('[data-c]').forEach(c=>c.checked=!!S.cats[c.dataset.c]);$('showhid').checked=S.showHid;$('showsky').checked=S.showSky;
+ if(d.lat==null){S.imgLoc=false;S.feats=[];S.sky=null;render();status('העבודה נפתחה. אין בה מיקום, אפשר ללחוץ על המפה.',1);return}
+ S.imgLoc=!!d.imgLoc;setLoc(+d.lat,+d.lon,S.imgLoc);kx=1/(111320*Math.cos(S.lat*D2R));
+ status('טוען נתוני גובה…');await loadDEM();if(id!=loadId)return;
+ S.ground=elevAt(S.lat,S.lon,0);if(!(S.ground===S.ground))S.ground=0;S.eye=S.ground+S.agl;
+ S.osmEls=d.osmEls||[];S.wikiList=d.wikiList||null;S.failed=d.failed||[];const nw=rebuild();computeSky();S.loadedFor=S.lat+','+S.lon;
+ for(const a of d.anchors||[]){const f=S.feats.find(f=>f.name==a.name&&f.cat==a.cat)||S.feats.find(f=>f.name==a.name);if(f)S.anchors.push({x:a.x,y:a.y,f})}
+ if(!S.hasImg){await synth();if(id!=loadId)return}
+ if(d.sel){const f=S.feats.find(f=>f.name==d.sel.name&&f.cat==d.sel.cat);if(f){select(f)}}
+ render();$('retry').hidden=!S.failed.length;const n=S.feats.filter(f=>f.vis).length;
+ status(`העבודה מ-${new Date(d.saved).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'})} נפתחה${S.anchors.length==1?' עם נקודת כיול אחת':S.anchors.length?` עם ${S.anchors.length} נקודות כיול`:''}. נמצאו ${S.feats.length} נקודות ציון (${nw} מוויקיפדיה), ${n} נראות מכאן.`)}
 
 /* ---------- rendering ---------- */
 function measure(t){const c=measure.c||(measure.c=document.createElement('canvas').getContext('2d'));c.font='13px Rubik, Arial';return c.measureText(t).width}
@@ -397,7 +497,7 @@ function menuList(q){const m=$('menu');q=normS(q||'');let list,msg='';
 $('menu').addEventListener('input',e=>{if(e.target.id=='msq')menuList(e.target.value)});
 $('menu').addEventListener('keydown',e=>{if(e.target.id=='msq'&&e.key=='Enter'){e.preventDefault();const b=$('mlist').querySelector('button');if(b)b.click()}});
 $('menu').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const m=$('menu');m.style.display='none';const i=+b.dataset.i;if(i<0)return;
- S.anchors=S.anchors.filter(a=>a.f!==S.feats[i]);if(S.anchors.length>=3)S.anchors.shift();S.anchors.push({x:+m.dataset.x,y:+m.dataset.y,f:S.feats[i]});solve();
+ S.anchors=S.anchors.filter(a=>a.f!==S.feats[i]);if(S.anchors.length>=3)S.anchors.shift();S.anchors.push({x:+m.dataset.x,y:+m.dataset.y,f:S.feats[i]});solve();camLearn();
  status(S.anchors.length==1?`כוילתי לפי ${S.feats[i].name}. נקודה נוספת תכייל גם את זווית הרוחב.`:`כוילתי לפי ${S.anchors.length} נקודות. זווית רוחב ${S.hfov.toFixed(1)}°.`)});
 $('track').addEventListener('click',e=>{const lb=e.target.closest('.lb');if(lb){select(S.feats[+lb.dataset.i]);return}openMenu(e)});
 document.addEventListener('keydown',e=>{if(e.key=='Escape')$('menu').style.display='none'});
@@ -418,7 +518,7 @@ function setLoc(lat,lon,fromImg){S.lat=lat;S.lon=lon;kx=1/(111320*Math.cos(lat*D
   mk.me.on('dragend',()=>{const p=mk.me.getLatLng();setLoc(p.lat,p.lng);if(S.synthetic)toDrop();loadAll()})}
  else mk.me.setLatLng([lat,lon]);
  map.setView([lat,lon],Math.max(map.getZoom(),12));$('loc').textContent=`${lat.toFixed(5)}, ${lon.toFixed(5)}`+(fromImg?' (מהתמונה)':'')+'. אפשר לגרור את הסמן לתיקון.'}
-function toDrop(){S.hasImg=false;S.synthetic=false;$('pv').style.display='none';$('drop').style.display='grid';['clr','save','newimg'].forEach(i=>$(i).hidden=true)}
+function toDrop(){S.hasImg=false;S.synthetic=false;$('pv').style.display='none';$('drop').style.display='grid';['clr','save','newimg','savework','camagain'].forEach(i=>$(i).hidden=true)}
 map.on('click',e=>{if(S.hasImg&&!S.synthetic&&S.imgLoc)return;if(S.synthetic)toDrop();
  setLoc(e.latlng.lat,e.latlng.lng);loadAll()});
 function drawMapFeats(){mk.feats.clearLayers();for(const f of S.feats){if(!f.vis&&f.cat!='road')continue;
@@ -442,11 +542,14 @@ $('myloc').addEventListener('click',()=>{if(!navigator.geolocation){status('הד
  navigator.geolocation.getCurrentPosition(p=>{if(S.synthetic)toDrop();setLoc(p.coords.latitude,p.coords.longitude);loadAll(['המיקום שלך לפי הטלפון'])},
   e=>status('לא הצלחתי לקבל את המיקום ('+e.message+'). אפשר ללחוץ על המפה.',1),{enableHighAccuracy:true,timeout:15000})});
 const dz=$('drop');dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
-dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');onFile(e.dataTransfer.files[0])});
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&/\.json$/i.test(f.name))openWork(f);else onFile(f)});
 $('pv').addEventListener('scroll',()=>{$('menu').style.display='none'});
 new ResizeObserver(()=>render()).observe($('pv'));
 $('save').addEventListener('click',saveImage);
-$('copy').addEventListener('click',copyStatus);$('retry').addEventListener('click',retryOSM);
+$('copy').addEventListener('click',copyStatus);
+$('savework').addEventListener('click',()=>saveWork().catch(e=>status('השמירה נכשלה ('+e.message+').',1)));
+$('wfile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)openWork(f)});
+$('camopen').addEventListener('click',camOpen);$('camagain').addEventListener('click',camOpen);$('camclose').addEventListener('click',camClose);$('camshot').addEventListener('click',camShoot);$('retry').addEventListener('click',retryOSM);
 
 /* ---------- export ---------- */
 async function saveImage(){const im=$('pimg'),sc=Math.min(1,8000/S.W),W=Math.round(S.W*sc),H=Math.round(S.H*sc),c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
