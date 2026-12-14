@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="lib/leaflet.css">
 <style>
 :root{color-scheme:dark;--bg:#0d1820;--panel:#15242e;--line:#26394560;--ink:#e9eff3;--mute:#9db0bc;--acc:#ffb357;
---peak:#ffb357;--place:#7cc8ff;--bldg:#d3b0ff;--road:#ff7b5c;--ph:clamp(260px,56vh,560px)}
+--peak:#ffb357;--place:#7cc8ff;--bldg:#d3b0ff;--road:#ff7b5c;--wiki:#7fe0a6;--ph:clamp(260px,56vh,560px)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,"Segoe UI",Arial,sans-serif;overflow-x:clip}
 header{padding:22px 18px 10px;max-width:1240px;margin:auto}
@@ -43,7 +43,7 @@ background:linear-gradient(#0f2230,#173244 60%,#1c3a2d 60.2%,#13261d);position:r
 .tl{position:absolute;top:6px;font-size:11px;color:#fffd;transform:translateX(-50%);pointer-events:none;text-shadow:0 0 3px #000}
 .tl.big{font-weight:700;font-size:13px;color:var(--acc)}
 .anc{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid #fff;border-radius:50%;pointer-events:none;box-shadow:0 0 0 2px #000a}
-.peak{--c:var(--peak)}.place{--c:var(--place)}.bldg{--c:var(--bldg)}.road{--c:var(--road)}
+.peak{--c:var(--peak)}.place{--c:var(--place)}.bldg{--c:var(--bldg)}.road{--c:var(--road)}.wiki{--c:var(--wiki)}
 #menu{position:absolute;z-index:5;background:#15242ef5;border:1px solid #3a5666;border-radius:12px;padding:8px;display:none;width:min(290px,80vw);direction:rtl;box-shadow:0 8px 30px #000a}
 #menu p{margin:2px 4px 6px;font-size:13px;color:var(--mute)}
 #menu button{display:flex;justify-content:space-between;gap:8px;width:100%;margin:3px 0;min-height:38px;padding:6px 10px;text-align:start}
@@ -107,6 +107,7 @@ footer a{color:var(--mute)}
    <label class="place"><input type="checkbox" data-c="place" checked><i></i>יישובים</label>
    <label class="bldg"><input type="checkbox" data-c="bldg" checked><i></i>מבנים</label>
    <label class="road"><input type="checkbox" data-c="road" checked><i></i>כבישים</label>
+   <label class="wiki"><input type="checkbox" data-c="wiki" checked><i></i>ויקיפדיה</label>
    <label><input type="checkbox" id="showhid">גם מוסתרים</label>
    <label><input type="checkbox" id="showsky" checked>קו רכס מחושב</label>
   </div>
@@ -120,18 +121,18 @@ footer a{color:var(--mute)}
  </section>
 </div>
 </main>
-<footer>נתוני מפה: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>. נתוני גובה: Mapzen Terrain Tiles (AWS Open Data).</footer>
+<footer>אתרים: Wikidata ו-ויקיפדיה (CC BY-SA). נתוני מפה: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>. נתוני גובה: Mapzen Terrain Tiles (AWS Open Data).</footer>
 <script src="lib/leaflet.js"></script>
 <script src="lib/exifr.js"></script>
 <script>
 {
 const D2R=Math.PI/180,R2D=180/Math.PI,RE=6371000,REFR=0.13;
-const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
-const CAT={peak:'הר',place:'יישוב',bldg:'מבנה',road:'כביש'};
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const CAT={peak:'הר',place:'יישוב',bldg:'מבנה',road:'כביש',wiki:'ויקיפדיה'};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const S={W:0,H:0,lat:null,lon:null,heading:0,hfov:360,hz:.5,agl:2,ground:0,eye:0,feats:[],sky:null,anchors:[],
- cats:{peak:1,place:1,bldg:1,road:1},showHid:false,showSky:true,hasImg:false,synthetic:false,sel:null,loadedFor:null,meta:null};
+ cats:{peak:1,place:1,bldg:1,road:1,wiki:1},showHid:false,showSky:true,hasImg:false,synthetic:false,sel:null,loadedFor:null,meta:null};
 
 function status(t,err){const s=$('st');s.textContent=t;s.className=err?'err':''}
 
@@ -172,20 +173,54 @@ function march(az,dmax,recs){const ca=Math.cos(az*D2R),sa=Math.sin(az*D2R);let d
  return{max,dAt}}
 
 /* ---------- OpenStreetMap ---------- */
-async function fetchOSM(){const p=`(around:%R,${S.lat.toFixed(5)},${S.lon.toFixed(5)})`,A=r=>p.replace('%R',r);
- const q=`[out:json][timeout:90];
-(node["natural"~"^(peak|volcano|hill)$"]["name"]${A(55000)};
-node["place"~"^(city|town)$"]["name"]${A(45000)};
-node["place"~"^(village|suburb)$"]["name"]${A(9000)};
-node["place"="neighbourhood"]["name"]${A(2500)};
-nwr["building"]["name"]["building:levels"~"^([2-9][0-9]|1[5-9])$"]${A(9000)};
-nwr["building"]["name"]["height"~"^([4-9][0-9]|[1-9][0-9][0-9])([.][0-9]+)?( ?m)?$"]${A(9000)};
-nwr["man_made"~"^(tower|communications_tower|water_tower|lighthouse|chimney)$"]["name"]${A(9000)};
+function bb(r){const dl=r*ky,dn=r*kx;return`(${(S.lat-dl).toFixed(4)},${(S.lon-dn).toFixed(4)},${(S.lat+dl).toFixed(4)},${(S.lon+dn).toFixed(4)})`}
+async function overpass(q){const errs=[];
+ for(const u of OVERPASS){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),45000);
+  try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:ac.signal});
+   if(r.ok){const j=await r.json();if(j.remark&&/error|timed out|runtime/i.test(j.remark)&&!(j.elements||[]).length)errs.push(new URL(u).host+': '+j.remark.slice(0,60));else return j}
+   else errs.push(new URL(u).host+': HTTP '+r.status)}
+  catch(e){errs.push(new URL(u).host+': '+(e.name=='AbortError'?'timeout':e.message))}finally{clearTimeout(t)}}
+ throw new Error(errs.join(', '))}
+async function fetchOSM(){const H='[out:json][timeout:60];';
+ const core=H+`(node["natural"~"^(peak|volcano|hill)$"]["name"]${bb(55000)};
+node["place"~"^(city|town)$"]["name"]${bb(45000)};
+node["place"~"^(village|suburb)$"]["name"]${bb(9000)};
+node["place"="neighbourhood"]["name"]${bb(2500)};
+);out tags;`;
+ const detail=H+`(nwr["building"]["name"]["building:levels"~"^([2-9][0-9]|1[5-9])$"]${bb(9000)};
+nwr["building"]["name"]["height"~"^([4-9][0-9]|[1-9][0-9][0-9])([.][0-9]+)?( ?m)?$"]${bb(9000)};
+nwr["man_made"~"^(tower|communications_tower|water_tower|lighthouse|chimney)$"]["name"]${bb(9000)};
 );out tags center;
-(way["highway"~"^(motorway|trunk|primary)$"]${A(3500)};way["highway"="secondary"]["name"]${A(1500)};);out tags geom;`;
- let last;for(const u of OVERPASS){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
-  if(r.ok)return await r.json();last=new Error('HTTP '+r.status)}catch(e){last=e}}
- throw last}
+(way["highway"~"^(motorway|trunk|primary)$"]${bb(3500)};way["highway"="secondary"]["name"]${bb(1500)};);out tags geom;`;
+ const res=await Promise.allSettled([overpass(core),overpass(detail)]);
+ const elements=[],errs=[];res.forEach((r,k)=>{if(r.status=='fulfilled')elements.push(...(r.value.elements||[]));else errs.push((k?'מבנים וכבישים':'הרים ויישובים')+' ('+r.reason.message+')')});
+ if(errs.length==2)throw new Error(errs.join('; '));return{elements,errs}}
+
+/* ---------- Wikipedia (via Wikidata) ---------- */
+async function fetchWiki(){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),40000);
+ const q=`SELECT ?item ?label ?coord ?links ?he ?en WHERE {
+ SERVICE wikibase:around { ?item wdt:P625 ?coord. bd:serviceParam wikibase:center "Point(${S.lon.toFixed(5)} ${S.lat.toFixed(5)})"^^geo:wktLiteral. bd:serviceParam wikibase:radius "25". }
+ ?item wikibase:sitelinks ?links. FILTER(?links >= 2)
+ OPTIONAL { ?he schema:about ?item; schema:isPartOf <https://he.wikipedia.org/>. }
+ OPTIONAL { ?en schema:about ?item; schema:isPartOf <https://en.wikipedia.org/>. }
+ FILTER(BOUND(?he) || BOUND(?en))
+ FILTER NOT EXISTS { ?item wdt:P31 ?ty. VALUES ?ty { wd:Q6256 wd:Q3624078 wd:Q35657 wd:Q515 wd:Q1549591 wd:Q3957 wd:Q532 wd:Q486972 wd:Q5119 wd:Q1637706 } }
+ SERVICE wikibase:label { bd:serviceParam wikibase:language "he,en". ?item rdfs:label ?label. }
+} ORDER BY DESC(?links) LIMIT 600`;
+ try{const r=await fetch('https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent(q),{headers:{Accept:'application/sparql-results+json'},signal:ac.signal});
+  if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();
+  return j.results.bindings.map(b=>{const m=/Point\(([-\d.]+) ([-\d.]+)\)/.exec(b.coord.value);return m&&{name:b.label.value,lat:+m[2],lon:+m[1],links:+b.links.value,url:(b.he||b.en).value,id:b.item.value.split('/').pop()}}).filter(Boolean)}
+ catch(e){/* fallback: Hebrew Wikipedia geosearch, 10 km */
+  const r=await fetch(`https://he.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${S.lat.toFixed(5)}|${S.lon.toFixed(5)}&gsradius=10000&gslimit=300&format=json&origin=*`);
+  if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();
+  return(j.query?.geosearch||[]).map(g=>({name:g.title,lat:g.lat,lon:g.lon,links:3,url:'https://he.wikipedia.org/?curid='+g.pageid,id:'he'+g.pageid}))}
+ finally{clearTimeout(t)}}
+function addWiki(list){const norm=x=>x.replace(/[\s\-–"'״׳()]/g,'');let added=0;
+ for(const w of list){const p=proj(w.lat,w.lon);if(p.d<120||p.d>25500)continue;
+  const twin=S.feats.find(f=>f.cat!='road'&&norm(f.name)==norm(w.name)&&Math.hypot(...[f.lat-w.lat,(f.lon-w.lon)*Math.cos(S.lat*D2R)])<.02);
+  if(twin){twin.wiki=w.url;continue}
+  S.feats.push({cat:'wiki',name:w.name,lat:w.lat,lon:w.lon,d:p.d,az:p.az,osm:null,wiki:w.url,pri:Math.min(900,w.links*12)});added++}
+ return added}
 
 const nm=t=>t['name:he']||t.name||'';
 function buildFeats(osm){const out=[],seen=new Set(),roads=new Map();
@@ -203,9 +238,9 @@ function buildFeats(osm){const out=[],seen=new Set(),roads=new Map();
 
 function placeFeats(){for(const f of S.feats){const ca=Math.cos(f.az*D2R),sa=Math.sin(f.az*D2R);
   const g=elevAt(f.lat,f.lon,f.d);f.gnd=g===g?g:0;
-  f.h=f.cat=='peak'?(f.ele>0?f.ele:f.gnd):f.cat=='bldg'?f.gnd+f.hgt:f.cat=='place'?f.gnd+40:f.gnd+3;
+  f.h=f.cat=='peak'?(f.ele>0?f.ele:f.gnd):f.cat=='bldg'?f.gnd+f.hgt:f.cat=='place'?f.gnd+40:f.cat=='wiki'?f.gnd+20:f.gnd+3;
   if(f.cat=='peak'&&!(f.ele>0))f.ele=Math.round(f.gnd);
-  f.ang=angle(f.h,f.d);if(f.cat=='road'){f.vis=true;continue}const m=march(f.az,f.d*.97);f.vis=f.ang>=m.max-(f.cat=='place'?.25:.04)||f.d<250}}
+  f.ang=angle(f.h,f.d);if(f.cat=='road'){f.vis=true;continue}const m=march(f.az,f.d*.97);f.vis=f.ang>=m.max-(f.cat=='place'||f.cat=='wiki'?.25:.04)||f.d<250}}
 
 function computeSky(){const n=720,a=new Float32Array(n);for(let i=0;i<n;i++)a[i]=march(i*.5,60000).max;S.sky=a}
 
@@ -252,14 +287,14 @@ async function onFile(file){if(!file)return;S.synthetic=false;S.anchors=[];statu
 let loadId=0;
 async function loadAll(notes=[]){const id=++loadId;if(S.lat==null)return;S.feats=[];S.sky=null;render();
  kx=1/(111320*Math.cos(S.lat*D2R));status('מוריד נתוני מפה וגובה…');
- let osm=null,err=null;await Promise.all([fetchOSM().then(o=>osm=o).catch(e=>err=e),loadDEM()]);if(id!=loadId)return;
+ let osm=null,err=null,wiki=null,werr=null;await Promise.all([fetchOSM().then(o=>osm=o).catch(e=>err=e),fetchWiki().then(w=>wiki=w).catch(e=>werr=e),loadDEM()]);if(id!=loadId)return;
  S.ground=elevAt(S.lat,S.lon,0);if(!(S.ground===S.ground))S.ground=0;
  if(S.meta&&S.meta.alt!=null&&S.meta.alt-S.ground>8&&S.meta.alt-S.ground<600){S.agl=Math.round(S.meta.alt-S.ground);$('agl').value=S.agl;notes.push(`גובה ${S.agl} מ' מעל הקרקע לפי ה-GPS`)}
  S.eye=S.ground+S.agl;
- S.feats=osm?buildFeats(osm):[];placeFeats();computeSky();S.loadedFor=S.lat+','+S.lon;drawMapFeats();
+ S.feats=osm?buildFeats(osm):[];const nw=wiki?addWiki(wiki):0;placeFeats();computeSky();S.loadedFor=S.lat+','+S.lon;drawMapFeats();
  if(!S.hasImg){await synth();if(id!=loadId)return}
  render();const n=S.feats.filter(f=>f.vis).length;
- status((S.synthetic?'הדמיה מנתוני גובה בלבד, צפון בקצה השמאלי. ':'')+(err?'לא הצלחתי להוריד נתונים מ-OpenStreetMap, מוצג רק קו הרכס. ':'')+(notes.length?notes.join(' · ')+'. ':'')+`נמצאו ${S.feats.length} נקודות ציון, ${n} נראות מכאן. גובה הקרקע ${Math.round(S.ground)} מ'.`,!!err)}
+ status((S.synthetic?'הדמיה מנתוני גובה בלבד, צפון בקצה השמאלי. ':'')+(err?`לא הצלחתי להוריד נתונים מ-OpenStreetMap (${err.message}). `:osm.errs.length?`חלק מנתוני OpenStreetMap לא ירדו: ${osm.errs.join('; ')}. `:'')+(werr?`ויקיפדיה לא נטענה (${werr.message}). `:'')+(notes.length?notes.join(' · ')+'. ':'')+`נמצאו ${S.feats.length} נקודות ציון (${nw} מוויקיפדיה), ${n} נראות מכאן. גובה הקרקע ${Math.round(S.ground)} מ'.`,!!(err||werr||(osm&&osm.errs.length)))}
 
 /* ---------- rendering ---------- */
 function measure(t){const c=measure.c||(measure.c=document.createElement('canvas').getContext('2d'));c.font='13px Rubik, Arial';return c.measureText(t).width}
@@ -315,14 +350,14 @@ document.addEventListener('keydown',e=>{if(e.key=='Escape')$('menu').style.displ
 function select(f){S.sel=f;render();const el=$('info');if(!f){el.style.display='none';return}el.style.display='block';
  el.innerHTML=`<b class="${f.cat}">${esc(f.name)}</b><div class="meta">${CAT[f.cat]}${f.sub?' ('+esc(f.sub)+')':''} · מרחק ${(f.d/1000).toFixed(2)} ק"מ · כיוון ${Math.round(f.az)}°<br>`+
  (f.cat=='peak'?`גובה ${f.ele} מ' · `:f.cat=='bldg'?`גובה המבנה ${f.hgt} מ' · `:'')+`זווית ${f.ang.toFixed(2)}° · ${f.vis?'נראה מכאן':'מוסתר על ידי פני השטח'}<br>`+
- `<a href="https://www.openstreetmap.org/${esc(f.osm)}" target="_blank" rel="noopener">פתיחה ב-OpenStreetMap</a></div>`;
+ (f.wiki?`<a href="${esc(f.wiki)}" target="_blank" rel="noopener">הערך בוויקיפדיה</a>${f.osm?' · ':''}`:'')+(f.osm?`<a href="https://www.openstreetmap.org/${esc(f.osm)}" target="_blank" rel="noopener">פתיחה ב-OpenStreetMap</a>`:'')+'</div>';
  if(mk.sel)map.removeLayer(mk.sel);mk.sel=L.polyline([[S.lat,S.lon],[f.lat,f.lon]],{color:'#fff',weight:2,dashArray:'5 5'}).addTo(map)}
 
 /* ---------- map ---------- */
 const map=L.map('map',{zoomControl:true}).setView([31.9,35.0],8);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
 const mk={me:null,wedge:null,feats:L.layerGroup().addTo(map),sel:null};
-const colors={peak:'#ffb357',place:'#7cc8ff',bldg:'#d3b0ff',road:'#ff7b5c'};
+const colors={peak:'#ffb357',place:'#7cc8ff',bldg:'#d3b0ff',road:'#ff7b5c',wiki:'#7fe0a6'};
 function setLoc(lat,lon,fromImg){S.lat=lat;S.lon=lon;kx=1/(111320*Math.cos(lat*D2R));S.anchors=[];
  if(!mk.me){mk.me=L.marker([lat,lon],{draggable:true,icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[16,16],iconAnchor:[8,8]})}).addTo(map);
   mk.me.on('dragend',()=>{const p=mk.me.getLatLng();setLoc(p.lat,p.lng);if(S.synthetic)toDrop();loadAll()})}
