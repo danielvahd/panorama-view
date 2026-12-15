@@ -121,6 +121,8 @@ footer a{color:var(--mute)}
   <div class="row"><label for="fv">זווית רוחב</label><input id="fv" type="range" min="5" max="360" step="0.5" value="360"><input id="fvn" type="number" step="1" aria-label="זווית רוחב במעלות"></div>
   <div class="row"><label for="hz">קו האופק</label><input id="hz" type="range" min="0" max="100" step="0.1" value="50"><input id="hzn" type="number" step="0.5" aria-label="קו אופק באחוזים מגובה התמונה"></div>
   <div class="row"><label for="agl">גובה מעל הקרקע</label><input id="agl" type="number" min="0" step="1" value="2"><span class="meta">מטר</span></div>
+  <div class="row"><label for="floor">או מספר קומה</label><input id="floor" type="number" min="0" max="200" step="1" placeholder="למשל 24"><span class="meta">כ-3.1 מ' לקומה</span></div>
+  <div class="meta" id="aglhint"></div>
   <div class="chips">
    <label class="peak"><input type="checkbox" data-c="peak" checked><i></i>הרים</label>
    <label class="place"><input type="checkbox" data-c="place" checked><i></i>יישובים</label>
@@ -332,12 +334,13 @@ async function loadAll(notes=[]){const id=++loadId;if(S.lat==null)return;$('retr
  kx=1/(111320*Math.cos(S.lat*D2R));status('מוריד נתוני מפה וגובה…');
  let osm=null,err=null,wiki=null,werr=null;await Promise.all([fetchOSM().then(o=>osm=o).catch(e=>err=e),fetchWiki().then(w=>wiki=w).catch(e=>werr=e),loadDEM()]);if(id!=loadId)return;
  S.ground=elevAt(S.lat,S.lon,0);if(!(S.ground===S.ground))S.ground=0;
- if(S.meta&&S.meta.alt!=null&&S.meta.alt-S.ground>8&&S.meta.alt-S.ground<600){S.agl=Math.round(S.meta.alt-S.ground);$('agl').value=S.agl;notes.push(`גובה ${S.agl} מ' מעל הקרקע לפי ה-GPS`)}
+ if(S.meta&&S.meta.alt!=null&&S.meta.alt-S.ground>8&&S.meta.alt-S.ground<600){S.agl=Math.round(S.meta.alt-S.ground);$('agl').value=S.agl;$('floor').value='';notes.push(`גובה ${S.agl} מ' מעל הקרקע לפי ה-GPS`+(S.meta.acc?` (±${Math.round(S.meta.acc)} מ')`:''))}
+ else if(S.meta&&S.meta.alt!=null)notes.push(`ה-GPS מראה גובה קרוב לקרקע, אז השארתי ${S.agl} מ' מעל הקרקע`)
  S.eye=S.ground+S.agl;
  S.osmEls=osm?osm.elements:[];S.wikiList=wiki||null;S.failed=osm?osm.failed:err&&err.failed?err.failed:['הרים ויישובים','מבנים','כבישים'];
  const nw=rebuild();computeSky();S.loadedFor=S.lat+','+S.lon;
  if(!S.hasImg){await synth();if(id!=loadId)return}
- render();const n=S.feats.filter(f=>f.vis).length;$('retry').hidden=!S.failed.length;
+ render();const n=S.feats.filter(f=>f.vis).length;$('retry').hidden=!S.failed.length;lookBuilding(id);
  status((S.synthetic?'הדמיה מנתוני גובה בלבד, צפון בקצה השמאלי. ':'')+(err?`לא הצלחתי להוריד נתונים מ-OpenStreetMap (${err.message}). `:osm.errs.length?`חלק מנתוני OpenStreetMap לא ירדו: ${osm.errs.join('; ')}. `:'')+(werr?`ויקיפדיה לא נטענה (${werr.message}). `:'')+(notes.length?notes.join(' · ')+'. ':'')+`נמצאו ${S.feats.length} נקודות ציון (${nw} מוויקיפדיה), ${n} נראות מכאן. גובה הקרקע ${Math.round(S.ground)} מ'.`,!!(err||werr||(osm&&osm.errs.length)))}
 
 function rebuild(){S.feats=buildFeats({elements:S.osmEls||[]});const nw=S.wikiList?addWiki(S.wikiList):0;placeFeats();drawMapFeats();return nw}
@@ -397,7 +400,7 @@ async function camShoot(){const v=$('camv'),w=v.videoWidth,h=v.videoHeight;if(!w
  gb.fillStyle='#000';gb.fillRect(0,0,Wc,h);
  for(let x=0;x<Wc;x++){const th=(x+.5-Wc/2)/f,sx=w/2+f*Math.tan(th),ch=h*Math.cos(th);if(sx<0||sx>=w)continue;gb.drawImage(A,Math.floor(sx),0,1,h,x,(h-ch)/2,1,ch)}
  const src=B.toDataURL('image/jpeg',.92);camClose();
- S.synthetic=false;S.anchors=[];S.meta={alt:null};S.cam={w,h};S.headKnown=false;S.fovKnown=false;S.fovApprox=!!localStorage.getItem('pv_camL');
+ S.synthetic=false;S.anchors=[];const gAlt=geoAlt(pos);S.meta={alt:gAlt?gAlt.alt:null,acc:gAlt?gAlt.acc:null};S.cam={w,h};S.headKnown=false;S.fovKnown=false;S.fovApprox=!!localStorage.getItem('pv_camL');
  try{await setImage(src)}catch(e){status('לא הצלחתי להציג את הצילום.',1);return}
  S.hfov=hf;const notes=[];
  if(p){const dec=pos?declination(pos.coords.latitude,pos.coords.longitude):0;S.heading=(p.head+dec+360)%360;S.headKnown=true;S.hz=.5+p.pitch*(S.W/S.hfov)/S.H;
@@ -494,6 +497,27 @@ async function autoCalib(){if(!S.hasImg){status('צריך קודם תמונה.',
  status(`כיול אוטומטי: כיוון ${S.heading.toFixed(1)}°, זווית רוחב ${S.hfov.toFixed(1)}°, סטייה ממוצעת ${b.c.toFixed(2)}° לפי ${pts.length} נקודות על קו השמיים. הקו הירוק הוא מה שזוהה בתמונה, הלבן המקווקו הוא קו הרכסים המחושב.`)}
 function undoAuto(){if(!S.prevCal)return;Object.assign(S,S.prevCal);S.prevCal=null;S.autoPts=null;syncInputs();render();$('undoauto').hidden=true;status('הכיול האוטומטי בוטל, חזרתי לערכים הקודמים.')}
 
+
+/* ---------- height above ground: phone GPS altitude, building from OpenStreetMap, floor number ---------- */
+function geoidN(lat,lon){return lat>29.3&&lat<33.6&&lon>34.1&&lon<36?18:0}
+function geoAlt(p){const c=p&&p.coords;if(!c||c.altitude==null||isNaN(c.altitude))return null;if(c.altitudeAccuracy!=null&&c.altitudeAccuracy>40)return null;
+ return{alt:c.altitude-geoidN(c.latitude,c.longitude),acc:c.altitudeAccuracy}}
+function setAgl(v,why){S.agl=Math.max(0,Math.round(v));$('agl').value=S.agl;if(S.loadedFor){S.eye=S.ground+S.agl;placeFeats();computeSky();drawMapFeats();render()}
+ if(why)status(`גובה מעל הקרקע ${S.agl} מ' ${why}.`)}
+function inPoly(lat,lon,g){let c=false;for(let i=0,j=g.length-1;i<g.length;j=i++){const a=g[i],b=g[j];if(!a||!b)continue;
+ if(((a.lat>lat)!=(b.lat>lat))&&(lon<(b.lon-a.lon)*(lat-a.lat)/(b.lat-a.lat)+a.lon))c=!c}return c}
+async function lookBuilding(id){const box=$('aglhint');box.innerHTML='';S.bld=null;
+ const q=`[out:json][timeout:25];(way["building"](around:30,${S.lat.toFixed(6)},${S.lon.toFixed(6)});relation["building"](around:30,${S.lat.toFixed(6)},${S.lon.toFixed(6)}););out tags geom;`;
+ let j;try{j=await overpass(q)}catch(e){return}if(id!=loadId)return;
+ const els=(j.elements||[]).filter(e=>e.geometry||e.members);let pick=null;
+ for(const e of els){const g=e.geometry||(e.members||[]).filter(m=>m.role=='outer').flatMap(m=>m.geometry||[]);if(g.length>2&&inPoly(S.lat,S.lon,g)){pick=e;break}}
+ if(!pick)return;const t=pick.tags||{},lv=parseInt(t['building:levels']),ht=parseFloat(t.height);
+ const H=ht>0?ht:lv>0?lv*3.1:null;if(!H&&!(lv>0))return;S.bld={h:H,levels:lv>0?lv:null,name:nm(t)};
+ box.innerHTML=`הבניין כאן${S.bld.name?' ('+esc(S.bld.name)+')':''}: ${lv>0?lv+' קומות, ':''}גובה כ-${Math.round(H)} מ' לפי OpenStreetMap. `+
+  `<button type="button" id="usebld">גג הבניין (${Math.round(H)} מ')</button>`;
+ $('usebld').onclick=()=>setAgl(H+1.6,'לפי גובה הבניין');
+ if(S.agl<=2&&!(S.meta&&S.meta.alt!=null))box.insertAdjacentHTML('beforeend','<div>אם צילמת מקומה מסוימת, אפשר להקליד את מספר הקומה.</div>')}
+
 /* ---------- rendering ---------- */
 function measure(t){const c=measure.c||(measure.c=document.createElement('canvas').getContext('2d'));c.font='13px Rubik, Arial';return c.measureText(t).width}
 function render(){if(!S.hasImg)return;const th=$('track').clientHeight,s=th/S.H,dw=S.W*s;$('track').style.width=dw+'px';
@@ -579,7 +603,7 @@ function setLoc(lat,lon,fromImg){S.lat=lat;S.lon=lon;kx=1/(111320*Math.cos(lat*D
  map.setView([lat,lon],Math.max(map.getZoom(),12));$('loc').textContent=`${lat.toFixed(5)}, ${lon.toFixed(5)}`+(fromImg?' (מהתמונה)':'')+'. אפשר לגרור את הסמן לתיקון.'}
 function toDrop(){S.hasImg=false;S.synthetic=false;$('pv').style.display='none';$('drop').style.display='grid';['clr','save','newimg','savework','camagain','auto','undoauto'].forEach(i=>$(i).hidden=true)}
 map.on('click',e=>{if(S.hasImg&&!S.synthetic&&S.imgLoc)return;if(S.synthetic)toDrop();
- setLoc(e.latlng.lat,e.latlng.lng);loadAll()});
+ S.meta=null;setLoc(e.latlng.lat,e.latlng.lng);loadAll()});
 function drawMapFeats(){mk.feats.clearLayers();for(const f of S.feats){if(!f.vis&&f.cat!='road')continue;
  L.circleMarker([f.lat,f.lon],{radius:f.cat=='road'?3:4,color:colors[f.cat],weight:1,fillOpacity:.9}).bindTooltip(f.name).on('click',()=>select(f)).addTo(mk.feats)}}
 function drawWedge(){if(S.lat==null)return;if(mk.wedge)map.removeLayer(mk.wedge);if(S.hfov>=359.5){mk.wedge=null;return}
@@ -598,7 +622,7 @@ $('clr').addEventListener('click',()=>{S.anchors=[];render();status('נקודו�
 $('newimg').addEventListener('click',()=>$('file2').click());
 $('file').addEventListener('change',e=>onFile(e.target.files[0]));$('file2').addEventListener('change',e=>onFile(e.target.files[0]));
 $('myloc').addEventListener('click',()=>{if(!navigator.geolocation){status('הדפדפן לא נותן גישה למיקום.',1);return}status('מאתר את המיקום שלך…');
- navigator.geolocation.getCurrentPosition(p=>{if(S.synthetic)toDrop();setLoc(p.coords.latitude,p.coords.longitude);loadAll(['המיקום שלך לפי הטלפון'])},
+ navigator.geolocation.getCurrentPosition(p=>{if(S.synthetic)toDrop();setLoc(p.coords.latitude,p.coords.longitude);const ga=geoAlt(p);S.meta={alt:ga?ga.alt:null,acc:ga?ga.acc:null};loadAll(['המיקום שלך לפי הטלפון'])},
   e=>status('לא הצלחתי לקבל את המיקום ('+e.message+'). אפשר ללחוץ על המפה.',1),{enableHighAccuracy:true,timeout:15000})});
 const dz=$('drop');dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
 dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&/\.json$/i.test(f.name))openWork(f);else onFile(f)});
@@ -606,6 +630,7 @@ $('pv').addEventListener('scroll',()=>{$('menu').style.display='none'});
 new ResizeObserver(()=>render()).observe($('pv'));
 $('save').addEventListener('click',saveImage);
 $('copy').addEventListener('click',copyStatus);
+$('floor').addEventListener('change',e=>{const v=+e.target.value;if(e.target.value===''||!(v>=0))return;setAgl(v*3.1+1.6,`לפי קומה ${v}`)});
 $('auto').addEventListener('click',()=>autoCalib().catch(e=>status('הכיול האוטומטי נכשל ('+e.message+').',1)));$('undoauto').addEventListener('click',undoAuto);
 $('savework').addEventListener('click',()=>saveWork().catch(e=>status('השמירה נכשלה ('+e.message+').',1)));
 $('wfile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)openWork(f)});
