@@ -83,6 +83,20 @@ background:linear-gradient(#0f2230,#173244 60%,#1c3a2d 60.2%,#13261d);position:r
 .me{width:16px;height:16px;border-radius:50%;background:var(--acc);border:3px solid #fff;box-shadow:0 0 0 2px #000a}
 footer{max-width:1240px;margin:auto;padding:0 18px 30px;color:var(--mute);font-size:13px}
 footer a{color:var(--mute)}
+/* phone turned sideways: the photo fills the screen height, the header shrinks, camera controls move to the side */
+@media(orientation:landscape) and (max-height:560px){
+ :root{--ph:max(200px,calc(100vh - 20px))}
+ @supports(height:100svh){:root{--ph:max(200px,calc(100svh - 20px))}}
+ header{padding:8px 14px 6px}h1{font-size:22px;margin:0}header p{display:none}
+ main{padding:0 12px 30px}#pv{scroll-margin-top:6px}#bar{margin:6px 0}
+ #drop{padding:10px}#drop .in{gap:8px}
+ #mlist{max-height:max(90px,calc(var(--ph) - 150px))}
+ #map{height:min(360px,85vh)}
+ #camv{position:absolute;left:0;top:0;width:calc(100% - 170px);height:100%}
+ #camx{left:calc((100% - 170px)/2)}#camlv{left:4%;right:calc(170px + 4%)}
+ #cambar{left:auto;right:0;top:0;bottom:0;width:170px;flex-direction:column;flex-wrap:nowrap;justify-content:center;align-items:stretch;padding:12px;background:#000c}
+ #cambar>div{flex-direction:column}#caminfo{font-size:14px;line-height:1.6;white-space:pre-line}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
@@ -363,6 +377,7 @@ async function copyStatus(){const t=$('st').textContent;let ok=false;
 
 /* ---------- camera: shoot from the site with location, compass and tilt ---------- */
 const CAM={stream:null,o:null,sx:0,sy:0,ready:false,pos:null,watch:null,raf:0};
+const camSide=matchMedia('(orientation:landscape) and (max-height:560px)');
 function camLongFov(){return +(localStorage.getItem('pv_camL')||65)}
 function declination(lat,lon){return lat>29.3&&lat<33.6&&lon>34.1&&lon<36?5:0}
 function camPose(){const o=CAM.o;if(!o)return null;
@@ -396,7 +411,7 @@ function camLoop(){const v=$('camv'),p=camPose(),pos=CAM.pos;let t=[];
   lv.style.display='block';lv.style.transform=`rotate(${(-p.roll).toFixed(2)}deg) translateY(${(p.pitch*pp).toFixed(1)}px)`;lv.className=Math.abs(p.roll-q)<1.5?'ok':''}
  else{t.push('מחכה למצפן…');$('camlv').style.display='none'}
  t.push(pos?`מיקום ±${Math.round(pos.coords.accuracy)} מ'`:'מחכה למיקום…');
- $('caminfo').textContent=t.join(' · ');CAM.raf=requestAnimationFrame(camLoop)}
+ $('caminfo').textContent=t.join(camSide.matches?'\n':' · ');CAM.raf=requestAnimationFrame(camLoop)}
 async function camShoot(){const v=$('camv'),vw=v.videoWidth,vh=v.videoHeight;if(!vw){status('המצלמה עוד לא מוכנה.',1);return}
  const p=camPose(),pos=CAM.pos;
  // 1. level the frame (undo roll). Held sideways (roll near ±90°), the frame turns by a quarter so the photo comes out landscape
@@ -613,7 +628,7 @@ function openMenu(ev){const tr=$('track'),rc=tr.getBoundingClientRect(),s=tr.cli
  const m=$('menu');m.innerHTML=`<p>מה יש בנקודה הזאת?</p><input id="msq" type="search" placeholder="חיפוש לפי שם" autocomplete="off" enterkeyhint="search"><div id="mlist"></div>`;
  m._near=c.map(o=>o.f);menuList('');
  m.style.display='block';const pv=$('pv');let L=ev.clientX-pv.getBoundingClientRect().left+pv.scrollLeft+10;L=Math.min(L,pv.scrollLeft+pv.clientWidth-m.offsetWidth-6);
- m.style.left=Math.max(pv.scrollLeft+4,L)+'px';m.style.top=Math.min(ev.clientY-pv.getBoundingClientRect().top,pv.clientHeight-m.offsetHeight-6)+'px';m.dataset.x=x;m.dataset.y=y}
+ m.style.left=Math.max(pv.scrollLeft+4,L)+'px';m.style.top=Math.max(4,Math.min(ev.clientY-pv.getBoundingClientRect().top,pv.clientHeight-m.offsetHeight-6))+'px';m.dataset.x=x;m.dataset.y=y}
 function menuItem(f){return`<button data-i="${S.feats.indexOf(f)}"><span>${esc(f.name)}</span><span>${CAT[f.cat]} · ${(f.d/1000).toFixed(1)} ק"מ</span></button>`}
 const normS=x=>(x||'').toLowerCase().replace(/[\s\-–"'״׳().,]/g,'');
 function menuList(q){const m=$('menu');q=normS(q||'');let list,msg='';
@@ -680,7 +695,15 @@ $('myloc').addEventListener('click',()=>{if(!navigator.geolocation){status('הד
 const dz=$('drop');dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
 dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&/\.json$/i.test(f.name))openWork(f);else onFile(f)});
 $('pv').addEventListener('scroll',()=>{$('menu').style.display='none'});
-new ResizeObserver(()=>render()).observe($('pv'));
+// turning the phone or resizing the window: draw again at the new size and keep looking at the same direction
+const RZ={c:null,cw:0,tw:0};
+function rzMark(){const pv=$('pv'),tw=parseFloat($('track').style.width)||0;RZ.cw=pv.clientWidth;RZ.tw=tw;RZ.c=tw?(pv.scrollLeft+pv.clientWidth/2)/tw:null}
+$('pv').addEventListener('scroll',()=>{const pv=$('pv');if(pv.clientWidth==RZ.cw)rzMark()});
+function onResize(){const pv=$('pv'),c=RZ.c;$('menu').style.display='none';render();const tw=parseFloat($('track').style.width)||0;
+ if(c!=null&&tw)pv.scrollLeft=c*tw-pv.clientWidth/2;rzMark()}
+new ResizeObserver(onResize).observe($('pv'));
+let pvVis=false;new IntersectionObserver(e=>{const x=e[e.length-1];pvVis=x.isIntersecting&&x.intersectionRatio>=.3},{threshold:[0,.3,.6,1]}).observe($('pv'));
+matchMedia('(orientation:landscape) and (max-height:560px)').addEventListener('change',e=>{if(e.matches&&S.hasImg&&pvVis)setTimeout(()=>$('pv').scrollIntoView({block:'start'}),350)});
 $('save').addEventListener('click',saveImage);
 $('copy').addEventListener('click',copyStatus);
 $('floor').addEventListener('change',e=>{const v=+e.target.value;if(e.target.value===''||!(v>=0))return;setAgl(v*3.1+1.6,`לפי קומה ${v}`)});
