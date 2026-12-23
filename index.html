@@ -126,6 +126,7 @@ footer a{color:var(--mute)}
   <div class="row"><label for="agl">גובה מעל הקרקע</label><input id="agl" type="number" min="0" step="1" value="2"><span class="meta">מטר <button id="gpsalt" type="button" style="min-height:34px;padding:4px 10px;font-size:13px">מה-GPS</button></span></div>
   <div class="row"><label for="floor">או מספר קומה</label><input id="floor" type="number" min="0" max="200" step="1" placeholder="למשל 24"><span class="meta">כ-3.1 מ' לקומה</span></div>
   <div class="meta" id="aglhint"></div>
+  <div class="row"><label for="imp">סינון לפי חשיבות</label><input id="imp" type="range" min="5" max="100" step="5" value="100"><span class="meta" id="impn">הכול</span></div>
   <div class="row"><label for="ovo">שקיפות הסימונים</label><input id="ovo" type="range" min="0" max="80" step="5" value="25"><span class="meta" id="ovon">25%</span></div>
   <div class="chips">
    <label class="peak"><input type="checkbox" data-c="peak" checked><i></i>הרים</label>
@@ -158,7 +159,7 @@ const CAT={peak:'הר',place:'יישוב',bldg:'מבנה',road:'כביש',wiki:'
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const S={W:0,H:0,lat:null,lon:null,heading:0,hfov:360,hz:.5,agl:2,ground:0,eye:0,feats:[],sky:null,anchors:[],
- cats:{peak:1,place:1,bldg:1,road:1,wiki:1},showHid:false,showSky:true,hasImg:false,synthetic:false,sel:null,loadedFor:null,meta:null};
+ cats:{peak:1,place:1,bldg:1,road:1,wiki:1},showHid:false,showSky:true,imp:100,hasImg:false,synthetic:false,sel:null,loadedFor:null,meta:null};
 
 function status(t,err){const s=$('st');s.textContent=t;s.className=err?'err':'';$('copy').hidden=!t;$('copy').textContent='העתקת ההודעה'}
 
@@ -268,7 +269,7 @@ function buildFeats(osm){const out=[],seen=new Set(),roads=new Map();
   const lat=e.lat??e.center?.lat,lon=e.lon??e.center?.lon;if(lat==null)continue;const name=nm(t);if(!name)continue;
   const p=proj(lat,lon);if(p.d<120)continue;const f={name,lat,lon,d:p.d,az:p.az,osm:e.type+'/'+e.id};
   if(t.natural){f.cat='peak';f.ele=parseFloat(t.ele);f.pri=(f.ele||100)+(t.natural=='hill'?-150:0)}
-  else if(t.place){f.cat='place';f.sub=t.place;f.pri={city:1000,town:600,village:250,suburb:220,neighbourhood:120}[t.place]||100}
+  else if(t.place){f.cat='place';f.sub=t.place;f.pop=parseFloat(String(t.population||'').replace(/[^\d.]/g,''))||0;f.pri=({city:1000,town:600,village:250,suburb:220,neighbourhood:120}[t.place]||100)+(f.pop>0?Math.log10(f.pop)*40:0)}
   else{f.cat='bldg';const h=parseFloat(t.height)||(parseFloat(t['building:levels'])*3.4)||30;f.hgt=Math.round(h);f.pri=h*4}
   out.push(f)}
  return out.concat([...roads.values()])}
@@ -427,7 +428,7 @@ async function saveWork(){if(S.lat==null&&!S.hasImg){status('אין עדיין �
  if(S.hasImg&&!S.synthetic){const src=$('pimg').src;image=src.startsWith('data:')?src:await blobToData(await (await fetch(src)).blob())}
  const d={app:'panorama-view',v:1,saved:new Date().toISOString(),name:S.name||'',image,synthetic:!!S.synthetic,
   lat:S.lat,lon:S.lon,imgLoc:!!S.imgLoc,headKnown:!!S.headKnown,fovKnown:!!S.fovKnown,fovApprox:!!S.fovApprox,heading:S.heading,hfov:S.hfov,hz:S.hz,agl:S.agl,cam:S.cam||null,
-  cats:S.cats,showHid:S.showHid,showSky:S.showSky,osmEls:S.osmEls||[],wikiList:S.wikiList||null,failed:S.failed||[],
+  cats:S.cats,showHid:S.showHid,showSky:S.showSky,imp:S.imp,osmEls:S.osmEls||[],wikiList:S.wikiList||null,failed:S.failed||[],
   anchors:S.anchors.map(a=>({x:a.x,y:a.y,name:a.f.name,cat:a.f.cat,lat:a.f.lat,lon:a.f.lon})),sel:S.sel?{name:S.sel.name,cat:S.sel.cat}:null};
  const blob=new Blob([JSON.stringify(d)],{type:'application/json'}),a=document.createElement('a');
  const stamp=new Date().toISOString().slice(0,16).replace(/[-:T]/g,'');a.href=URL.createObjectURL(blob);a.download=`panorama-${stamp}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
@@ -437,7 +438,7 @@ async function openWork(file){let d;try{d=JSON.parse(await file.text())}catch(e)
  const id=++loadId;S.anchors=[];S.sel=null;S.cam=d.cam||null;S.meta=null;S.name=d.name||'';status('פותח את העבודה השמורה…');
  if(d.image){try{await setImage(d.image)}catch(e){status('לא הצלחתי להציג את התמונה מהקובץ.',1);return}S.synthetic=false}else{S.hasImg=false;S.synthetic=false}
  S.headKnown=!!d.headKnown;S.fovKnown=!!d.fovKnown;S.fovApprox=!!d.fovApprox;S.heading=+d.heading||0;S.hfov=+d.hfov||360;S.hz=d.hz!=null?+d.hz:.5;S.agl=d.agl!=null?+d.agl:S.agl;$('agl').value=S.agl;syncInputs();
- if(d.cats)Object.assign(S.cats,d.cats);S.showHid=!!d.showHid;S.showSky=d.showSky!==false;
+ if(d.cats)Object.assign(S.cats,d.cats);if(d.imp)setImp(d.imp);S.showHid=!!d.showHid;S.showSky=d.showSky!==false;
  document.querySelectorAll('[data-c]').forEach(c=>c.checked=!!S.cats[c.dataset.c]);$('showhid').checked=S.showHid;$('showsky').checked=S.showSky;
  if(d.lat==null){S.imgLoc=false;S.feats=[];S.sky=null;render();status('העבודה נפתחה. אין בה מיקום, אפשר ללחוץ על המפה.',1);return}
  S.imgLoc=!!d.imgLoc;setLoc(+d.lat,+d.lon,S.imgLoc);kx=1/(111320*Math.cos(S.lat*D2R));
@@ -539,10 +540,21 @@ async function lookBuilding(id){const box=$('aglhint');box.innerHTML='';S.bld=nu
  $('usebld').onclick=()=>setAgl(H+1.6,'לפי גובה הבניין');
  if(S.agl<=2&&!(S.meta&&S.meta.alt!=null))box.insertAdjacentHTML('beforeend','<div>אם צילמת מקומה מסוימת, אפשר להקליד את מספר הקומה.</div>')}
 
+/* ---------- importance filter ----------
+   each category is ranked on its own (visible and hidden separately), so the slider keeps the top share of
+   peaks, places, buildings, roads and Wikipedia sites alike; the most important one of each always stays */
+function impScore(f){let v=f.pri||0;
+ if(f.cat=='peak'&&S.sky&&f.vis){const sk=S.sky[Math.round(f.az*2)%720];if(f.ang>=sk-.15)v+=300}   // peaks that make the skyline
+ if(f.cat=='wiki'||f.cat=='bldg')v*=.6+.8/(1+f.d/3000);                                              // near sites and towers look bigger
+ return v}
+function rankImp(){const g=new Map();for(const f of S.feats){const k=f.cat+(f.vis?1:0);(g.get(k)||g.set(k,[]).get(k)).push(f)}
+ for(const arr of g.values()){arr.map(f=>({f,v:impScore(f)})).sort((a,b)=>(b.v-a.v)||(a.f.d-b.f.d)).forEach((o,i,a)=>{o.f.rk=i/a.length})}}
+function keepF(f){return S.imp>=100||f.rk==null||f.rk<S.imp/100||S.sel===f||S.anchors.some(a=>a.f===f)}
+
 /* ---------- rendering ---------- */
 function measure(t){const c=measure.c||(measure.c=document.createElement('canvas').getContext('2d'));c.font='13px Rubik, Arial';return c.measureText(t).width}
 function render(){if(!S.hasImg)return;const th=$('track').clientHeight,s=th/S.H,dw=S.W*s;$('track').style.width=dw+'px';
- const ov=$('ov'),P=ppd()*s;let h='';
+ const ov=$('ov'),P=ppd()*s;let h='';rankImp();
  // compass ticks
  for(let az=0;az<360;az+=5){const x=xOf(az);if(x==null)continue;const X=x*s;h+=`<div class="tk" style="left:${X}px;height:${az%45?6:12}px"></div>`;
   if(az%90==0)h+=`<div class="tl big" style="left:${X}px;top:12px">${['צפון','מזרח','דרום','מערב'][az/90]}</div>`;else if(az%15==0&&P*15>34)h+=`<div class="tl" style="left:${X}px;top:12px">${az}°</div>`}
@@ -550,7 +562,7 @@ function render(){if(!S.hasImg)return;const th=$('track').clientHeight,s=th/S.H,
  let sky='';if(S.sky&&S.showSky){let pts=[];for(let i=0;i<=720;i++){const az=(i*.5)%360,x=xOf(az);if(x==null){if(pts.length>1)sky+=`<polyline points="${pts.join(' ')}"/>`;pts=[];continue}
   const prevx=pts.length?+pts[pts.length-1].split(',')[0]:-1;if(prevx>x*s){if(pts.length>1)sky+=`<polyline points="${pts.join(' ')}"/>`;pts=[]}pts.push((x*s).toFixed(1)+','+(yOf(S.sky[i%720])*s).toFixed(1))}
   if(pts.length>1)sky+=`<polyline points="${pts.join(' ')}"/>`}
- let rd='',rh='';const runs=new Map();if(S.cats.road)for(const f of S.feats){if(f.cat!='road'||!f.path)continue;const sel=S.sel===f;
+ let rd='',rh='';const runs=new Map();if(S.cats.road)for(const f of S.feats){if(f.cat!='road'||!f.path||!keepF(f))continue;const sel=S.sel===f;
   for(const seg of f.path){let pts=[],pv=null,px=null;const out=()=>{if(pts.length>1){const s2=`<polyline data-n="${esc(f.name)}" points="${pts.join(' ')}"/>`;if(pv){rd+=sel?s2.replace('<polyline','<polyline class="sel"'):s2;(runs.get(f)||runs.set(f,[]).get(f)).push(pts.map(q=>q.split(',').map(Number)))}else rh+=s2}pts=[]};
    for(const p of seg){const x=xOf(p.az);if(x==null||(p.vis!=pv&&pts.length)||(px!=null&&x!=null&&Math.abs(x-px)>S.W/2)){if(pts.length&&x!=null&&p.vis!=pv)pts.push((x*s).toFixed(1)+','+(yOf(p.ang)*s).toFixed(1));out()}
     if(x==null){px=null;continue}pv=p.vis;px=x;pts.push((x*s).toFixed(1)+','+(yOf(p.ang)*s).toFixed(1))}out()}}
@@ -568,7 +580,8 @@ function render(){if(!S.hasImg)return;const th=$('track').clientHeight,s=th/S.H,
     const nx=Math.sin(an*D2R)*11,ny=-Math.cos(an*D2R)*11,X=m[0]+nx,Y=m[1]+ny,hw=(Math.abs(Math.cos(an*D2R))*w+Math.abs(Math.sin(an*D2R))*18)/2,hh=(Math.abs(Math.sin(an*D2R))*w+Math.abs(Math.cos(an*D2R))*18)/2;
     if(Y-hh<26||Y+hh>th-2||boxes.some(b=>X-hw<b[2]+4&&X+hw>b[0]-4&&Y-hh<b[3]+2&&Y+hh>b[1]-2))continue;boxes.push([X-hw,Y-hh,X+hw,Y+hh]);lab++;inl.add(f);
     h+=`<div class="lb road rlb${S.sel===f?' sel':''}" data-i="${S.feats.indexOf(f)}" data-x="${X.toFixed(1)}" data-y="${Y.toFixed(1)}" data-r="${an.toFixed(1)}" style="left:${X.toFixed(1)}px;top:${Y.toFixed(1)}px;transform:translate(-50%,-50%) rotate(${an.toFixed(1)}deg)" dir="rtl">${esc(f.name)}</div>`}}}
- const list=S.feats.filter(f=>S.cats[f.cat]&&(f.vis||S.showHid)&&!inl.has(f)).map(f=>({f,x:xOf(f.az)})).filter(o=>o.x!=null).map(o=>({...o,X:o.x*s,Y:yOf(o.f.ang)*s}))
+ const cand=S.feats.filter(f=>S.cats[f.cat]&&(f.vis||S.showHid)),kept=cand.filter(keepF);impCount(kept.length,cand.length);
+ const list=kept.filter(f=>!inl.has(f)).map(f=>({f,x:xOf(f.az)})).filter(o=>o.x!=null).map(o=>({...o,X:o.x*s,Y:yOf(o.f.ang)*s}))
   .sort((a,b)=>(b.f.vis-a.f.vis)||(b.f.pri-a.f.pri)||(a.f.d-b.f.d));
  const rowsT=[],rowsB=[],RH=24,top0=30;
  const fits=(rows,r,a,b)=>!(rows[r]||[]).some(([s0,e0])=>a<e0+6&&b>s0-6);
@@ -634,7 +647,7 @@ function setLoc(lat,lon,fromImg){S.lat=lat;S.lon=lon;kx=1/(111320*Math.cos(lat*D
 function toDrop(){S.hasImg=false;S.synthetic=false;$('pv').style.display='none';$('drop').style.display='grid';['clr','save','newimg','savework','camagain','auto','undoauto'].forEach(i=>$(i).hidden=true)}
 map.on('click',e=>{if(S.hasImg&&!S.synthetic&&S.imgLoc)return;if(S.synthetic)toDrop();
  S.meta=null;setLoc(e.latlng.lat,e.latlng.lng);loadAll()});
-function drawMapFeats(){mk.feats.clearLayers();for(const f of S.feats){if(!f.vis&&f.cat!='road')continue;
+function drawMapFeats(){mk.feats.clearLayers();rankImp();for(const f of S.feats){if((!f.vis&&f.cat!='road')||!keepF(f))continue;
  L.circleMarker([f.lat,f.lon],{radius:f.cat=='road'?3:4,color:colors[f.cat],weight:1,fillOpacity:.9}).bindTooltip(f.name).on('click',()=>select(f)).addTo(mk.feats)}}
 function drawWedge(){if(S.lat==null)return;if(mk.wedge)map.removeLayer(mk.wedge);if(S.hfov>=359.5){mk.wedge=null;return}
  const r=8000,pts=[[S.lat,S.lon]];for(let i=0;i<=24;i++){const az=(S.heading-S.hfov/2+S.hfov*i/24)*D2R;pts.push([S.lat+r*Math.cos(az)*ky,S.lon+r*Math.sin(az)*kx])}
@@ -645,6 +658,9 @@ function syncInputs(){$('hd').value=$('hdn').value=(+S.heading).toFixed(1);$('fv
 const bind=(r,n,fn)=>{const f=v=>{fn(+v);syncInputs();render()};$(r).addEventListener('input',e=>f(e.target.value));$(n).addEventListener('change',e=>f(e.target.value))};
 bind('hd','hdn',v=>S.heading=((v%360)+360)%360);bind('fv','fvn',v=>S.hfov=Math.min(360,Math.max(3,v)));bind('hz','hzn',v=>S.hz=Math.min(1,Math.max(0,v/100)));
 function setOvo(v){v=Math.max(0,Math.min(80,+v||0));$('ovo').value=v;$('ovon').textContent=v+'%';$('track').style.setProperty('--ovo',(1-v/100).toFixed(2));try{localStorage.setItem('pv_ovo',v)}catch(e){}}
+function impCount(k,n){$('impn').textContent=S.imp>=100?`הכול (${n})`:`${S.imp}% · ${k} מתוך ${n}`}
+function setImp(v,save=true){v=Math.max(5,Math.min(100,Math.round((+v||100)/5)*5));S.imp=v;$('imp').value=v;if(S.imp>=100)$('impn').textContent='הכול';if(save)try{localStorage.setItem('pv_imp',v)}catch(e){}}
+let impT=0;$('imp').addEventListener('input',e=>{setImp(e.target.value);render();clearTimeout(impT);impT=setTimeout(()=>{if(S.feats.length)drawMapFeats()},200)});setImp(localStorage.getItem('pv_imp')??100,false);
 $('ovo').addEventListener('input',e=>setOvo(e.target.value));setOvo(localStorage.getItem('pv_ovo')??25);
 $('agl').addEventListener('change',e=>{S.agl=Math.max(0,+e.target.value||0);if(!S.loadedFor)return;S.eye=S.ground+S.agl;placeFeats();computeSky();drawMapFeats();render()});
 document.querySelectorAll('[data-c]').forEach(c=>c.addEventListener('change',()=>{S.cats[c.dataset.c]=c.checked;render()}));
